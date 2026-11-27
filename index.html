@@ -43,7 +43,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-20 (prêmio em destaque)";
+const VERSAO = "2026-11-20 (lista.json tolerante)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -421,7 +421,7 @@ function Galeria({ onPick, onClose }) {
     const base = Array.from({ length: 10 }, (_, i) => "premio-" + String(i + 1).padStart(2, "0") + ".png");
     const ehImg = /\.(png|jpe?g|jfif|gif|webp|avif|bmp|svg)$/i;
     const viaJson = () => fetch("premios/lista.json", { cache: "no-store" })
-      .then((r) => { if (!r.ok) throw new Error("lista.json: erro " + r.status); return r.json(); })
+      .then((r) => { if (!r.ok) throw new Error("lista.json: erro " + r.status); return r.text().then((t) => { try { return JSON.parse(t.replace(/,\s*([\]}])/g, "$1")); } catch (e) { throw new Error("lista.json com erro (confira aspas e vírgulas)"); } }); })
       .then((l) => { if (!Array.isArray(l)) throw new Error("lista.json: formato inválido"); setFonte("lista.json"); return l; });
     const h = location.hostname, repo = location.pathname.split("/")[1];
     // em github.io lê a própria pasta premios; se falhar, usa o lista.json
