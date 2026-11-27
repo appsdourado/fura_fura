@@ -43,7 +43,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-20 (lista.json tolerante)";
+const VERSAO = "2026-11-20 (diagnóstico das imagens)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -412,14 +412,27 @@ function TecladoTela({ el, onFechar }) {
   </div>`;
 }
 
+function Miniatura({ nome, onPick }) {
+  const [ruim, setRuim] = useState(false);
+  return html`<button type="button" onClick=${() => onPick("premios/" + nome)} className=${"flex flex-col items-center gap-1 rounded-xl border bg-slate-900 p-2 hover:border-blue-500 " + (ruim ? "border-red-500" : "border-slate-700")}>
+    ${ruim
+      ? html`<span className="flex h-20 w-20 items-center justify-center rounded-lg bg-red-950 px-1 text-center text-[10px] font-bold text-red-300">⚠️ não encontrada</span>`
+      : html`<img src=${"premios/" + nome} alt="" onError=${() => setRuim(true)} className="h-20 w-20 rounded-lg bg-white object-cover" />`}
+    <span className="vk max-w-full truncate text-[11px]">${nome}</span>
+  </button>`;
+}
+
 function Galeria({ onPick, onClose }) {
   const [lista, setLista] = useState(null);
   const [erro, setErro] = useState("");
   const [ign, setIgn] = useState([]);
   const [fonte, setFonte] = useState("");
+  const [erroApi, setErroApi] = useState("");
   useEffect(() => {
     const base = Array.from({ length: 10 }, (_, i) => "premio-" + String(i + 1).padStart(2, "0") + ".png");
     const ehImg = /\.(png|jpe?g|jfif|gif|webp|avif|bmp|svg)$/i;
+    const guardar = (nomes) => { try { localStorage.setItem("ff-lista", JSON.stringify({ t: Date.now(), nomes })); } catch (e) {} };
+    const lerGuardada = () => { try { return JSON.parse(localStorage.getItem("ff-lista")); } catch (e) { return null; } };
     const viaJson = () => fetch("premios/lista.json", { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error("lista.json: erro " + r.status); return r.text().then((t) => { try { return JSON.parse(t.replace(/,\s*([\]}])/g, "$1")); } catch (e) { throw new Error("lista.json com erro (confira aspas e vírgulas)"); } }); })
       .then((l) => { if (!Array.isArray(l)) throw new Error("lista.json: formato inválido"); setFonte("lista.json"); return l; });
@@ -427,8 +440,10 @@ function Galeria({ onPick, onClose }) {
     // em github.io lê a própria pasta premios; se falhar, usa o lista.json
     const viaApi = () => fetch("https://api.github.com/repos/" + h.split(".")[0] + "/" + repo + "/contents/premios")
       .then((r) => { if (!r.ok) throw new Error("pasta premios: erro " + r.status); return r.json(); })
-      .then((l) => { const f = l.filter((x) => x.type === "file" && x.name !== "lista.json"); setIgn(f.filter((x) => !ehImg.test(x.name)).map((x) => x.name)); setFonte("pasta"); return f.filter((x) => ehImg.test(x.name)).map((x) => x.name); });
-    (h.endsWith(".github.io") && repo ? viaApi().catch(() => viaJson()) : viaJson())
+      .then((l) => { const f = l.filter((x) => x.type === "file" && x.name !== "lista.json"); setIgn(f.filter((x) => !ehImg.test(x.name)).map((x) => x.name)); setFonte("pasta"); const nomes = f.filter((x) => ehImg.test(x.name)).map((x) => x.name); guardar(nomes); return nomes; });
+    (h.endsWith(".github.io") && repo
+      ? viaApi().catch((e) => { setErroApi(e.message); const c = lerGuardada(); if (c && c.nomes) { setFonte("guardada"); return c.nomes; } return viaJson(); })
+      : (setErroApi("a leitura automática da pasta só funciona em endereços github.io"), viaJson()))
       .then((l) => setLista([...new Set([...base, ...l])])).catch((e) => { setErro(e.message); setLista(base); });
   }, []);
   return html`<${Modal} title="Imagens da pasta" onClose=${onClose} wide=${true}>
@@ -436,13 +451,13 @@ function Galeria({ onPick, onClose }) {
       <h2 className="text-lg font-bold">🖼 Imagens da pasta premios</h2>
       <button type="button" onClick=${onClose} className=${btn + "bg-slate-700 hover:bg-slate-600"}>Fechar ✕</button>
     </div>
-    ${fonte && html`<p className="mb-2 text-xs text-slate-400">Fonte: ${fonte === "pasta" ? "pasta premios do GitHub" : "arquivo lista.json (só aparecem os nomes escritos nele)"} · ${lista ? lista.length : 0} imagens${ign.length ? " · ignorados (formato não aceito): " + ign.join(", ") : ""}</p>`}
+    ${fonte && html`<p className="mb-2 text-xs text-slate-400">Fonte: ${fonte === "pasta" ? "pasta premios do GitHub" : fonte === "guardada" ? "última leitura da pasta, guardada neste aparelho" : "arquivo lista.json (só aparecem os nomes escritos nele)"} · ${lista ? lista.length : 0} imagens${ign.length ? " · ignorados (formato não aceito): " + ign.join(", ") : ""}</p>`}
+    ${fonte !== "pasta" && erroApi && html`<p className="mb-2 text-xs font-semibold text-amber-300">A leitura automática da pasta falhou (${erroApi}).</p>`}
     ${erro && html`<p className="mb-3 text-sm font-semibold text-amber-300">⚠️ Não consegui ler a pasta (${erro}). Mostrando só as imagens padrão.</p>`}
     ${lista === null && html`<p className="text-sm text-slate-400">Carregando...</p>`}
     ${lista && lista.length === 0 && html`<p className="text-sm text-slate-400">Nenhuma imagem encontrada${erro ? " (" + erro + ")" : ""}. Confira se a pasta premios está na raiz do repositório, ao lado do index.html, e tem imagens. Ou crie premios/lista.json com os nomes.</p>`}
     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-      ${(lista || []).map((nome) => html`<button type="button" key=${nome} onClick=${() => onPick("premios/" + nome)} className="flex flex-col items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 p-2 hover:border-blue-500">
-        <${PrizeImage} src=${"premios/" + nome} className="h-20 w-20 rounded-lg" /><span className="max-w-full truncate text-[11px]">${nome}</span></button>`)}
+      ${(lista || []).map((nome) => html`<${Miniatura} key=${nome} nome=${nome} onPick=${onPick} />`)}
     </div>
   <//>`;
 }
