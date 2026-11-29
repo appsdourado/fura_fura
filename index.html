@@ -43,7 +43,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-21 (data e hora do sorteio)";
+const VERSAO = "2026-11-22 (modo sem atendente)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -62,13 +62,15 @@ const CONFIG = {
   infoSeg: 20, // segundos da tela de hora, clima e câmbio, que entra antes dos patrocinadores
   infoLocal: "Sao Mateus ES", // local da previsão do tempo quando o aparelho não informa a localização. Ex: "Vitoria ES" ou "-18.72,-39.86"
   senhaAtendente: "11411", // senha padrão do atendente para confirmar recebimentos manuais (só números)
+  whatsapp: "5527999205156", // WhatsApp do administrador (com 55 + DDD), usado no modo sem atendente
+  semAtendente: false, // true = local sem atendente: o ganhador recebe um QR Code que abre o WhatsApp do administrador
 };
 const SERIAL = "FF-0001", KEY = `fura-fura:${SERIAL}:v1`, TOTAL = 1000, DEF_PASS = "admin123";
 // nome curto (ex: tv.jpg) vira premios/tv.jpg; links http(s) e fotos enviadas ficam como estão
 const resolveImg = (v) => { v = (v || "").trim(); if (!v || /^(https?:|data:|\/|premios\/)/i.test(v)) return v; return "premios/" + v; };
 const NUMS = [37, 112, 205, 288, 351, 429, 516, 603, 744, 891];
 const seed = () => { const p = {}; NUMS.forEach((n, i) => { const k = String(i + 1).padStart(2, "0"); p[n] = { name: "Prêmio " + k, img: "premios/premio-" + k + ".png" }; }); return p; };
-const init = () => ({ store: "Minha Loja", price: 5, passHash: "", prizes: seed(), holes: {}, current: 0, seeded: true, pixKey: CONFIG.pixKey, pixQr: "", paid: 0, pend: 0, pendSince: 0, pixCity: CONFIG.pixCity, pixDesc: "", banner: CONFIG.banner, bannerSec: CONFIG.bannerSeg, bannerOn: true, sponsors: [0, 1, 2, 3].map((i) => ({ img: CONFIG.patrocinadores[i] || "", on: true })), sponsorSec: CONFIG.patrocinioSeg, manual: 0, sponsorBtn: true, confirmBtn: true, manuals: [], infoOn: true, infoSec: CONFIG.infoSeg, infoLocal: CONFIG.infoLocal, infoGeo: true, attPass: CONFIG.senhaAtendente, teclado: false, apiUrl: CONFIG.apiUrl.replace(/\/+$/, ""), charges: [], usadas: [] });
+const init = () => ({ store: "Minha Loja", price: 5, passHash: "", prizes: seed(), holes: {}, current: 0, seeded: true, pixKey: CONFIG.pixKey, pixQr: "", paid: 0, pend: 0, pendSince: 0, pixCity: CONFIG.pixCity, pixDesc: "", banner: CONFIG.banner, bannerSec: CONFIG.bannerSeg, bannerOn: true, sponsors: [0, 1, 2, 3].map((i) => ({ img: CONFIG.patrocinadores[i] || "", on: true })), sponsorSec: CONFIG.patrocinioSeg, manual: 0, sponsorBtn: true, confirmBtn: true, manuals: [], infoOn: true, infoSec: CONFIG.infoSeg, infoLocal: CONFIG.infoLocal, infoGeo: true, attPass: CONFIG.senhaAtendente, teclado: false, whats: CONFIG.whatsapp, semAtendente: CONFIG.semAtendente, apiUrl: CONFIG.apiUrl.replace(/\/+$/, ""), charges: [], usadas: [] });
 const parse = (r) => { try { if (r) { const d = JSON.parse(r); const s = { ...init(), ...d };
       for (const k of ["apiUrl", "pixKey", "pixCity", "banner"]) if (!s[k]) s[k] = CONFIG[k]; // aparelho sem valor salvo usa o padrão
       if (!s.bannerSec) s.bannerSec = CONFIG.bannerSeg;
@@ -78,9 +80,16 @@ const parse = (r) => { try { if (r) { const d = JSON.parse(r); const s = { ...in
       if (!s.infoSec) s.infoSec = CONFIG.infoSeg;
       if (!s.infoLocal) s.infoLocal = CONFIG.infoLocal;
       if (!s.attPass) s.attPass = CONFIG.senhaAtendente;
+      if (!s.whats) s.whats = CONFIG.whatsapp;
       s.apiUrl = (s.apiUrl || "").replace(/\/+$/, ""); if (!d.seeded) { s.seeded = true; if (!d.prizes || !Object.keys(d.prizes).length) s.prizes = seed(); } return s; } } catch (e) {} return init(); };
 const rd = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
 const dataHora = (t) => (t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às") : "data não registrada");
+// ===== WhatsApp (modo sem atendente) =====
+const limparZap = (t) => { let d = String(t || "").replace(/\D/g, ""); if (d && d.length <= 11) d = "55" + d; return d; };
+const zapLink = (num, texto) => "https://wa.me/" + num + "?text=" + encodeURIComponent(texto);
+const lojaPdv = (g) => g.store + (g.pixDesc ? " (" + g.pixDesc + ")" : "");
+const msgPremio = (g, n, premio, at, code) => "Ganhei no Fura-Fura!\nPrêmio: " + premio.name + "\nNº sorteado: " + n + "\nLoja: " + lojaPdv(g) + "\nData: " + dataHora(at) + "\nCódigo: " + code + "\nQuero combinar a entrega.";
+const gerarCodigo = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b = new Uint8Array(6); (globalThis.crypto || window.crypto).getRandomValues(b); return Array.from(b, (x) => A[x % 32]).join(""); };
 const FORMAS = { dinheiro: "Dinheiro", pix_atendente: "PIX do atendente", pix_loja: "PIX da loja" };
 const brl = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 async function sha256(t) {
@@ -106,7 +115,7 @@ function update(fn) {
 const useGame = () => useSyncExternalStore(subscribe, snap);
 const actions = {
   furar(n) {
-    update((s) => (s.holes[n] || (s.paid || 0) <= 0) ? s : { ...s, paid: s.paid - 1, current: (s.current || 0) + 1, holes: { ...s.holes, [n]: (s.prizes[n] && !s.prizes[n].off) ? { prize: { name: s.prizes[n].name, img: s.prizes[n].img }, at: Date.now() } : { at: Date.now() } } });
+    update((s) => (s.holes[n] || (s.paid || 0) <= 0) ? s : { ...s, paid: s.paid - 1, current: (s.current || 0) + 1, holes: { ...s.holes, [n]: (s.prizes[n] && !s.prizes[n].off) ? { prize: { name: s.prizes[n].name, img: s.prizes[n].img }, at: Date.now(), code: gerarCodigo() } : { at: Date.now() } } });
     return !!snap().holes[n]?.prize;
   },
   addPrize(n, name, img) {
@@ -148,9 +157,10 @@ const actions = {
   zeroCredits() { update((s) => ({ ...s, paid: 0, pend: 0, pendSince: 0 })); },
   saveBanner(on, img, sec) { update((s) => ({ ...s, bannerOn: !!on, banner: resolveImg(img), bannerSec: Math.min(120, Math.max(1, parseInt(sec, 10) || 8)) })); },
   saveSponsors(list, sec) { update((s) => ({ ...s, sponsors: list.slice(0, 4).map((x) => ({ img: resolveImg(x.img), on: !!x.on })), sponsorSec: Math.min(120, Math.max(1, parseInt(sec, 10) || 8)) })); },
-  setFlag(k, v) { if (["sponsorBtn", "confirmBtn", "teclado"].includes(k)) update((s) => ({ ...s, [k]: !!v })); },
+  setFlag(k, v) { if (["sponsorBtn", "confirmBtn", "teclado", "semAtendente"].includes(k)) update((s) => ({ ...s, [k]: !!v })); },
   saveInfo(on, sec, local, geo) { update((s) => ({ ...s, infoOn: !!on, infoSec: Math.min(120, Math.max(5, parseInt(sec, 10) || 20)), infoLocal: (local || "").trim(), infoGeo: !!geo })); },
   saveAttPass(p) { update((s) => ({ ...s, attPass: String(p).replace(/\D/g, "").slice(0, 12) || CONFIG.senhaAtendente })); },
+  saveWhats(n) { update((s) => ({ ...s, whats: limparZap(n) })); },
   saveApi(url) { update((s) => ({ ...s, apiUrl: (url || "").trim().replace(/\/+$/, "") })); },
   addCharge(c) { update((s) => ({ ...s, charges: [...(s.charges || []), c].slice(-5) })); },
   dropCharge(id) { update((s) => ({ ...s, charges: (s.charges || []).filter((x) => x.id !== id) })); },
@@ -259,9 +269,9 @@ function pixPayload(chave, valor, nome, cidade, desc) {
   p += tlv("58", "BR") + tlv("59", (semAcento(nome) || "LOJA").slice(0, 25)) + tlv("60", (semAcento(cidade) || "BRASIL").slice(0, 15)) + tlv("62", tlv("05", d.replace(/[^A-Za-z0-9]/g, "").slice(0, 25) || "***")) + "6304";
   return p + crc16(p);
 }
-function PixQr({ payload, fallback }) {
+function PixQr({ payload, fallback, nivel }) {
   let url = "";
-  try { const q = qrcode(0, "M"); q.addData(payload); q.make(); url = q.createDataURL(8, 4); } catch (e) {}
+  try { const q = qrcode(0, nivel || "M"); q.addData(payload); q.make(); url = q.createDataURL(8, 4); } catch (e) {}
   if (!url) return fallback ? html`<${QrImg} key=${fallback} src=${fallback} />` : html`<p className="my-3 text-sm font-semibold text-red-300">Não foi possível gerar o QR Code.</p>`;
   return html`<img src=${url} alt="QR Code PIX" className="mx-auto my-3 h-[34vh] min-h-[12rem] w-[34vh] min-w-[12rem] rounded-xl bg-white p-1" style=${{ imageRendering: "pixelated" }} />`;
 }
@@ -497,6 +507,8 @@ function AdminPanel({ onClose }) {
   const [im, setIm] = useState(null);
   const [ap, setAp] = useState("");
   const [apm, setApm] = useState(null);
+  const [zp, setZp] = useState(g.whats || "");
+  const [zpm, setZpm] = useState(null);
   const [verAp, setVerAp] = useState(false); // mostrar a senha atual do atendente (volta a ocultar sozinho)
   useEffect(() => { if (!verAp) return; const t = setTimeout(() => setVerAp(false), 10000); return () => clearTimeout(t); }, [verAp]);
   const setSpI = (i, patch) => setSp((a) => a.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -680,6 +692,20 @@ function AdminPanel({ onClose }) {
     </section>
 
     <section className="mb-5">
+      <${H}>WhatsApp do administrador e modo sem atendente<//>
+      <p className="mb-2 text-xs text-slate-400">No modo sem atendente, quem ganha vê um QR Code que abre o WhatsApp com a mensagem do prêmio pronta, e o cliente avisa por lá se o pagamento falhar.</p>
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <input className=${inp} inputMode="tel" maxLength="20" placeholder="WhatsApp com DDD (ex: 27 99920-5156)" value=${zp} onChange=${(e) => setZp(e.target.value.replace(/[^\d+()\s-]/g, ""))} />
+        <button type="button" onClick=${() => { const n = limparZap(zp); if (n.length < 12) return setZpm({ ok: false, t: "Número incompleto. Use DDD e número." }); actions.saveWhats(n); setZp(n); setZpm({ ok: true, t: "WhatsApp salvo: " + n }); }} className=${btn + "bg-blue-600 hover:bg-blue-500"}>Salvar</button>
+      </div>
+      <${Note} m=${zpm} />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" onClick=${() => actions.setFlag("semAtendente", !g.semAtendente)} className=${btn + (g.semAtendente ? "bg-emerald-600 hover:bg-emerald-500" : "bg-slate-700 hover:bg-slate-600")}>Modo sem atendente: ${g.semAtendente ? "LIGADO" : "DESLIGADO"}</button>
+        <a href=${zapLink(limparZap(g.whats || CONFIG.whatsapp), "Teste do Fura-Fura")} target="_blank" rel="noopener noreferrer" className=${btn + "inline-block bg-slate-700 hover:bg-slate-600"}>Testar o link do WhatsApp</a>
+      </div>
+    </section>
+
+    <section className="mb-5">
       <${H}>Senha do atendente (confirma recebimentos manuais)<//>
       <p className="mb-2 text-xs text-slate-400">Pedida quando o atendente escolhe como recebeu uma cobrança manual. Só números.</p>
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -731,7 +757,7 @@ function AdminPanel({ onClose }) {
               <td className="p-2 font-mono font-bold">${n}</td>
               <td className="p-2"><${PrizeImage} key=${g.prizes[n].img} src=${g.prizes[n].img} className="h-8 w-8 rounded-full" /></td>
               <td className="p-2">${g.prizes[n].name}</td>
-              <td className="p-2">${g.holes[n] ? html`<span className="font-semibold text-emerald-400">Sorteado</span><div className="text-[10px] text-slate-400">${dataHora(g.holes[n].at)}</div>` : g.prizes[n].off ? html`<span className="font-semibold text-red-300">Desativado</span>` : html`<span className="text-slate-400">Disponível</span>`}</td>
+              <td className="p-2">${g.holes[n] ? html`<span className="font-semibold text-emerald-400">Sorteado</span><div className="text-[10px] text-slate-400">${dataHora(g.holes[n].at)}</div>${g.holes[n].code && html`<div className="font-mono text-[10px] text-amber-300">Cód. ${g.holes[n].code}</div>`}` : g.prizes[n].off ? html`<span className="font-semibold text-red-300">Desativado</span>` : html`<span className="text-slate-400">Disponível</span>`}</td>
               <td className="p-2"><div className="flex flex-wrap justify-end gap-1">
                 <button type="button" onClick=${() => editar(n)} className="rounded bg-blue-900/70 px-2 py-1 text-xs hover:bg-blue-700">✏️ Editar</button>
                 <button type="button" onClick=${() => actions.togglePrize(n)} className="rounded bg-slate-600 px-2 py-1 text-xs hover:bg-slate-500">${g.prizes[n].off ? "✅ Ativar" : "⏸ Desativar"}</button>
@@ -867,6 +893,9 @@ function App() {
   const sorteados = holes.filter(([, h]) => h.prize).map(([n, h]) => ({ n: Number(n), prize: h.prize, at: h.at })).sort((a, b) => a.n - b.n);
   const disp = Object.entries(g.prizes).filter(([n, p]) => !g.holes[n] && !p.off).map(([, p]) => p);
   const win = view !== null ? g.holes[view]?.prize : null;
+  const zapNum = limparZap(g.whats || CONFIG.whatsapp);
+  const holeWin = view !== null ? g.holes[view] : null;
+  const linkGanho = holeWin && holeWin.prize && holeWin.code ? zapLink(zapNum, msgPremio(g, view, holeWin.prize, holeWin.at, holeWin.code)) : "";
   const cur = disp.length ? disp[idx % disp.length] : null;
   const locked = (g.paid || 0) <= 0;
 
@@ -933,10 +962,16 @@ function App() {
   const [falhaId, setFalhaId] = useState(""); // cobrança com falha na confirmação (paga e não reconhecida, cancelada ou sem resposta do servidor)
   const errosPoll = useRef(0);
   const falhaCob = !!cobr && falhaId === cobr.id;
-  const falhaBloco = html`<div className="mt-3">
-    <p className="text-lg font-extrabold text-red-300">Houve uma falha na cobrança automática. Chame o atendente para realizar sua cobrança manualmente.</p>
-    <button type="button" onClick=${() => setCobManual(true)} className="mt-3 rounded-xl bg-amber-400 px-6 py-3 font-bold text-slate-900 hover:bg-amber-300">Cobrar manualmente</button>
-  </div>`;
+  const msgPag = "Problema no pagamento do Fura-Fura.\nLoja: " + lojaPdv(g) + "\nCréditos: " + pendN + "\nValor: " + brl(valorPend) + "\nData: " + dataHora(Date.now()) + (cobr ? "\nCobrança: " + cobr.id : "") + "\nPode confirmar meu pagamento?";
+  const falhaBloco = g.semAtendente
+    ? html`<div className="mt-3">
+        <p className="text-base font-extrabold text-red-300">Houve uma falha na cobrança automática. Aponte a câmera do celular para o QR Code e avise o administrador pelo WhatsApp.</p>
+        <${PixQr} key=${msgPag} payload=${zapLink(zapNum, msgPag)} nivel="L" />
+      </div>`
+    : html`<div className="mt-3">
+        <p className="text-lg font-extrabold text-red-300">Houve uma falha na cobrança automática. Chame o atendente para realizar sua cobrança manualmente.</p>
+        <button type="button" onClick=${() => setCobManual(true)} className="mt-3 rounded-xl bg-amber-400 px-6 py-3 font-bold text-slate-900 hover:bg-amber-300">Cobrar manualmente</button>
+      </div>`;
   useEffect(() => {
     if (!pay) { setErroCob(""); setCobManual(false); setSenhaFor(null); if (falhaId) { actions.dropCharge(falhaId); setFalhaId(""); } }
   }, [pay, falhaId]);
@@ -1105,7 +1140,13 @@ function App() {
         <${PrizeImage} key=${win.img} src=${win.img} className="mx-auto h-48 w-48 rounded-2xl text-6xl" />
         <p className="mt-3 text-xl font-bold">${win.name}</p>
         <p className="mt-1 text-sm text-slate-300">Sorteado em ${dataHora(g.holes[view] && g.holes[view].at)}</p>
-        ${novo && html`<p className="mt-3 text-xl font-extrabold text-amber-300">Chame o atendente para receber seu prêmio.</p>`}
+        ${novo && (g.semAtendente && linkGanho
+          ? html`<div className="mt-3">
+              <p className="text-base font-extrabold text-amber-300">Aponte a câmera do celular para o QR Code e envie a mensagem para receber seu prêmio.</p>
+              <${PixQr} key=${holeWin.code} payload=${linkGanho} nivel="L" />
+              <p className="text-sm text-slate-300">Seu código: <b className="text-lg tracking-widest text-emerald-300">${holeWin.code}</b></p>
+            </div>`
+          : html`<p className="mt-3 text-xl font-extrabold text-amber-300">Chame o atendente para receber seu prêmio.</p>`)}
         <button type="button" onClick=${closeView} className="mt-5 w-full rounded-xl bg-emerald-500 py-3 font-bold text-slate-900 hover:bg-emerald-400">Continuar</button>
       </div>
     <//>`}
