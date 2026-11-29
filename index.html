@@ -43,7 +43,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-22 (prêmio sem rolagem)";
+const VERSAO = "2026-11-23 (sem atendente: sem intervenção manual)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -87,8 +87,7 @@ const dataHora = (t) => (t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit
 // ===== WhatsApp (modo sem atendente) =====
 const limparZap = (t) => { let d = String(t || "").replace(/\D/g, ""); if (d && d.length <= 11) d = "55" + d; return d; };
 const zapLink = (num, texto) => "https://wa.me/" + num + "?text=" + encodeURIComponent(texto);
-const lojaPdv = (g) => g.store + (g.pixDesc ? " (" + g.pixDesc + ")" : "");
-const msgPremio = (g, n, premio, at, code) => "Ganhei no Fura-Fura!\nPrêmio: " + premio.name + "\nNº sorteado: " + n + "\nLoja: " + lojaPdv(g) + "\nData: " + dataHora(at) + "\nCódigo: " + code + "\nQuero combinar a entrega.";
+const msgPremio = (g, n, premio, at, code) => "Ganhei no " + g.store + "\nPrêmio: " + premio.name + "\nNº sorteado: " + n + "\nPDV: " + (g.pixDesc || "não informado") + "\nData: " + dataHora(at) + "\nCódigo: " + code + "\nSolicito Contato Para combinar a entrega do meu Prêmio.";
 const gerarCodigo = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const b = new Uint8Array(6); (globalThis.crypto || window.crypto).getRandomValues(b); return Array.from(b, (x) => A[x % 32]).join(""); };
 const FORMAS = { dinheiro: "Dinheiro", pix_atendente: "PIX do atendente", pix_loja: "PIX da loja" };
 const brl = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
@@ -693,7 +692,7 @@ function AdminPanel({ onClose }) {
 
     <section className="mb-5">
       <${H}>WhatsApp do administrador e modo sem atendente<//>
-      <p className="mb-2 text-xs text-slate-400">No modo sem atendente, quem ganha vê um QR Code que abre o WhatsApp com a mensagem do prêmio pronta, e o cliente avisa por lá se o pagamento falhar.</p>
+      <p className="mb-2 text-xs text-slate-400">No modo sem atendente, quem ganha vê um QR Code que abre o WhatsApp com a mensagem do prêmio pronta, e o cliente avisa por lá se o pagamento falhar. Nesse modo ficam desligados o botão do atendente, a tecla 5 e a cobrança manual.</p>
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <input className=${inp} inputMode="tel" maxLength="20" placeholder="WhatsApp com DDD (ex: 27 99920-5156)" value=${zp} onChange=${(e) => setZp(e.target.value.replace(/[^\d+()\s-]/g, ""))} />
         <button type="button" onClick=${() => { const n = limparZap(zp); if (n.length < 12) return setZpm({ ok: false, t: "Número incompleto. Use DDD e número." }); actions.saveWhats(n); setZp(n); setZpm({ ok: true, t: "WhatsApp salvo: " + n }); }} className=${btn + "bg-blue-600 hover:bg-blue-500"}>Salvar</button>
@@ -938,7 +937,7 @@ function App() {
   }, [senhaIn]);
   // botão direito do mouse desligado; atalhos: W abre o painel do administrador, 5 aciona o botão do atendente (cobrança manual) na janela de pagamento
   const atalhos = useRef({});
-  atalhos.current = { admin, vk, senhaFor, sv, pay, pend: g.pend || 0, outro: !!(list || view !== null || detail) };
+  atalhos.current = { admin, vk, senhaFor, sv, pay, sem: !!g.semAtendente, pend: g.pend || 0, outro: !!(list || view !== null || detail) };
   useEffect(() => {
     const bloquear = (e) => e.preventDefault();
     const tecla = (e) => {
@@ -949,7 +948,7 @@ function App() {
       if (a.vk || a.senhaFor || a.sv || a.outro) return;
       const k = (e.key || "").toLowerCase();
       if (k === "w" && !a.admin && !a.pay) { e.preventDefault(); setAdmin(true); }
-      else if (k === "5" && a.pay && !a.admin) { e.preventDefault(); setCobManual(true); }
+      else if (k === "5" && a.pay && !a.admin && !a.sem) { e.preventDefault(); setCobManual(true); }
     };
     document.addEventListener("contextmenu", bloquear);
     window.addEventListener("keydown", tecla);
@@ -962,7 +961,7 @@ function App() {
   const [falhaId, setFalhaId] = useState(""); // cobrança com falha na confirmação (paga e não reconhecida, cancelada ou sem resposta do servidor)
   const errosPoll = useRef(0);
   const falhaCob = !!cobr && falhaId === cobr.id;
-  const msgPag = "Problema no pagamento do Fura-Fura.\nLoja: " + lojaPdv(g) + "\nCréditos: " + pendN + "\nValor: " + brl(valorPend) + "\nData: " + dataHora(Date.now()) + (cobr ? "\nCobrança: " + cobr.id : "") + "\nPode confirmar meu pagamento?";
+  const msgPag = "Problema no pagamento do " + g.store + "\nPDV: " + (g.pixDesc || "não informado") + "\nCréditos: " + pendN + "\nValor: " + brl(valorPend).replace(/\u00a0/g, " ") + "\nData: " + dataHora(Date.now()) + "\nPor Favor, Confira e Solucione Esta Falha!";
   const falhaBloco = g.semAtendente
     ? html`<div className="mt-3">
         <p className="text-base font-extrabold text-red-300">Houve uma falha na cobrança automática. Aponte a câmera do celular para o QR Code e avise o administrador pelo WhatsApp.</p>
@@ -1059,7 +1058,7 @@ function App() {
     const t = setInterval(tick, 3000);
     return () => { vivo = false; clearInterval(t); };
   }, [g.apiUrl, chIds]);
-  const payloadPix = (g.pixKey && pendN > 0 && (!g.apiUrl || cobManual)) ? pixPayload(g.pixKey, pendN * g.price, g.store, g.pixCity, g.pixDesc) : "";
+  const payloadPix = (g.pixKey && pendN > 0 && !g.semAtendente && (!g.apiUrl || cobManual)) ? pixPayload(g.pixKey, pendN * g.price, g.store, g.pixCity, g.pixDesc) : "";
   const [copiado, setCopiado] = useState("");
   const copiar = async (t) => {
     try { await navigator.clipboard.writeText(t); setCopiado("Copiado!"); } catch (e) { setCopiado("Não foi possível copiar."); }
@@ -1197,8 +1196,8 @@ function App() {
             <button type="button" onClick=${() => copiar(payloadPix)} className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold hover:bg-slate-600">📋 Copiar código PIX (copia e cola)</button>
             ${copiado && html`<p className="mt-1 text-sm font-semibold text-emerald-300">${copiado}</p>`}`
           : ((!g.apiUrl || cobManual) && g.pixQr ? html`<${QrImg} key=${g.pixQr} src=${g.pixQr} />` : null)}
-        ${(g.apiUrl && !cobManual && pendN > 0)
-          ? ((erroCob || falhaCob) ? falhaBloco : cobr
+        ${((g.apiUrl || g.semAtendente) && (!cobManual || g.semAtendente) && pendN > 0)
+          ? ((erroCob || falhaCob || (g.semAtendente && !g.apiUrl)) ? falhaBloco : cobr
             ? html`<img src=${"data:image/png;base64," + cobr.b64} alt="QR Code PIX" className="mx-auto my-3 h-[34vh] min-h-[12rem] w-[34vh] min-w-[12rem] rounded-xl bg-white p-1" />
               <button type="button" onClick=${() => copiar(cobr.code)} className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold hover:bg-slate-600">📋 Copiar código PIX (copia e cola)</button>
               ${copiado && html`<p className="mt-1 text-sm font-semibold text-emerald-300">${copiado}</p>`}
@@ -1207,15 +1206,15 @@ function App() {
           : g.pixKey
           ? html`<p className="mt-3 text-xs uppercase text-slate-400">Chave PIX</p><p className="break-all text-xl font-extrabold">${g.pixKey}</p>`
           : html`<p className="mt-3 text-sm font-semibold text-red-300">Chave PIX não cadastrada. Cadastre na Área do Administrador.</p>`}
-        ${(!g.apiUrl || cobManual) && (g.pend || 0) > 0 && html`<p className="mt-4 text-xs text-amber-200">Cobrança manual: ao confirmar, ela fica registrada no painel do administrador.</p>`}
+        ${!g.semAtendente && (!g.apiUrl || cobManual) && (g.pend || 0) > 0 && html`<p className="mt-4 text-xs text-amber-200">Cobrança manual: ao confirmar, ela fica registrada no painel do administrador.</p>`}
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" onClick=${closePay} className="rounded-xl bg-slate-600 px-5 py-3 font-bold hover:bg-slate-500">${(g.pend || 0) > 0 ? "Cancelar" : "Fechar"}</button>
-          ${(g.pend || 0) > 0 && g.confirmBtn !== false && (!g.apiUrl || cobManual) && html`<div className="flex min-w-0 flex-1 flex-wrap gap-2">
+          ${(g.pend || 0) > 0 && g.confirmBtn !== false && !g.semAtendente && (!g.apiUrl || cobManual) && html`<div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <button type="button" onClick=${() => pedirSenha("dinheiro")} className="flex-1 rounded-xl bg-emerald-500 px-3 py-3 font-bold text-slate-900 hover:bg-emerald-400">✅ Recebi em dinheiro</button>
             <button type="button" onClick=${() => pedirSenha("pix_atendente")} className="flex-1 rounded-xl bg-emerald-500 px-3 py-3 font-bold text-slate-900 hover:bg-emerald-400">✅ Recebi no PIX do atendente</button>
             <button type="button" onClick=${() => pedirSenha("pix_loja")} className="flex-1 rounded-xl bg-emerald-500 px-3 py-3 font-bold text-slate-900 hover:bg-emerald-400">✅ Recebi no PIX da loja</button>
           </div>`}
-          ${g.apiUrl && !cobManual && !erroCob && !falhaCob && html`<button type="button" tabIndex="-1" data-nodpad="1" aria-label="Cobrar manualmente (atendente)" title="Cobrar manualmente (atendente)" onClick=${(e) => { if (e.detail === 0) return; setCobManual(true); }} className="ml-auto rounded-md border border-slate-700 px-2 py-1 text-[10px] text-slate-500 opacity-40 hover:opacity-100">atendente</button>`}
+          ${g.apiUrl && !g.semAtendente && !cobManual && !erroCob && !falhaCob && html`<button type="button" tabIndex="-1" data-nodpad="1" aria-label="Cobrar manualmente (atendente)" title="Cobrar manualmente (atendente)" onClick=${(e) => { if (e.detail === 0) return; setCobManual(true); }} className="ml-auto rounded-md border border-slate-700 px-2 py-1 text-[10px] text-slate-500 opacity-40 hover:opacity-100">atendente</button>`}
         </div>
       </div>
     <//>`}
