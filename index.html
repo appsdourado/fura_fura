@@ -43,7 +43,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-20 (diagnóstico das imagens)";
+const VERSAO = "2026-11-21 (data e hora do sorteio)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -54,12 +54,12 @@ const CONFIG = {
   pixCity: "Sao Mateus ES",  // cidade do recebedor, sem acento, até 15 letras. Ex: "Vitoria"
   banner: "bannerhoriz.jpg",   // imagem do banner: nome do arquivo na pasta premios. Ex: "banner.jpg"
   bannerSeg: 8, // segundos que o banner fica na tela
-  premioSeg: 5, // segundos que cada prêmio fica na rotação (janela de prêmios e proteção de tela)
-  protecaoSeg: 30, // segundos sem jogar para a proteção de tela entrar (60 = 1 minuto)
+  premioSeg: 4, // segundos que cada prêmio fica na rotação (janela de prêmios e proteção de tela)
+  protecaoSeg: 60, // segundos sem jogar para a proteção de tela entrar (60 = 1 minuto)
   patrocinadores: ["", "", "", ""], // banners dos 4 patrocinadores: nomes dos arquivos na pasta premios. Ex: ["loja1.jpg", "", "", ""]
-  patrocinioSeg: 10, // segundos que cada banner de patrocinador fica na tela
+  patrocinioSeg: 8, // segundos que cada banner de patrocinador fica na tela
   patrocinioMin: 15, // a cada quantos minutos, com o jogo parado, a proteção de tela dos patrocinadores entra
-  infoSeg: 30, // segundos da tela de hora, clima e câmbio, que entra antes dos patrocinadores
+  infoSeg: 20, // segundos da tela de hora, clima e câmbio, que entra antes dos patrocinadores
   infoLocal: "Sao Mateus ES", // local da previsão do tempo quando o aparelho não informa a localização. Ex: "Vitoria ES" ou "-18.72,-39.86"
   senhaAtendente: "11411", // senha padrão do atendente para confirmar recebimentos manuais (só números)
 };
@@ -80,6 +80,7 @@ const parse = (r) => { try { if (r) { const d = JSON.parse(r); const s = { ...in
       if (!s.attPass) s.attPass = CONFIG.senhaAtendente;
       s.apiUrl = (s.apiUrl || "").replace(/\/+$/, ""); if (!d.seeded) { s.seeded = true; if (!d.prizes || !Object.keys(d.prizes).length) s.prizes = seed(); } return s; } } catch (e) {} return init(); };
 const rd = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+const dataHora = (t) => (t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às") : "data não registrada");
 const FORMAS = { dinheiro: "Dinheiro", pix_atendente: "PIX do atendente", pix_loja: "PIX da loja" };
 const brl = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 async function sha256(t) {
@@ -105,7 +106,7 @@ function update(fn) {
 const useGame = () => useSyncExternalStore(subscribe, snap);
 const actions = {
   furar(n) {
-    update((s) => (s.holes[n] || (s.paid || 0) <= 0) ? s : { ...s, paid: s.paid - 1, current: (s.current || 0) + 1, holes: { ...s.holes, [n]: (s.prizes[n] && !s.prizes[n].off) ? { prize: { name: s.prizes[n].name, img: s.prizes[n].img } } : {} } });
+    update((s) => (s.holes[n] || (s.paid || 0) <= 0) ? s : { ...s, paid: s.paid - 1, current: (s.current || 0) + 1, holes: { ...s.holes, [n]: (s.prizes[n] && !s.prizes[n].off) ? { prize: { name: s.prizes[n].name, img: s.prizes[n].img }, at: Date.now() } : { at: Date.now() } } });
     return !!snap().holes[n]?.prize;
   },
   addPrize(n, name, img) {
@@ -730,7 +731,7 @@ function AdminPanel({ onClose }) {
               <td className="p-2 font-mono font-bold">${n}</td>
               <td className="p-2"><${PrizeImage} key=${g.prizes[n].img} src=${g.prizes[n].img} className="h-8 w-8 rounded-full" /></td>
               <td className="p-2">${g.prizes[n].name}</td>
-              <td className="p-2">${g.holes[n] ? html`<span className="font-semibold text-emerald-400">Sorteado</span>` : g.prizes[n].off ? html`<span className="font-semibold text-red-300">Desativado</span>` : html`<span className="text-slate-400">Disponível</span>`}</td>
+              <td className="p-2">${g.holes[n] ? html`<span className="font-semibold text-emerald-400">Sorteado</span><div className="text-[10px] text-slate-400">${dataHora(g.holes[n].at)}</div>` : g.prizes[n].off ? html`<span className="font-semibold text-red-300">Desativado</span>` : html`<span className="text-slate-400">Disponível</span>`}</td>
               <td className="p-2"><div className="flex flex-wrap justify-end gap-1">
                 <button type="button" onClick=${() => editar(n)} className="rounded bg-blue-900/70 px-2 py-1 text-xs hover:bg-blue-700">✏️ Editar</button>
                 <button type="button" onClick=${() => actions.togglePrize(n)} className="rounded bg-slate-600 px-2 py-1 text-xs hover:bg-slate-500">${g.prizes[n].off ? "✅ Ativar" : "⏸ Desativar"}</button>
@@ -863,7 +864,7 @@ function App() {
   const closeDetail = useCallback(() => setDetail(null), []);
 
   const holes = Object.entries(g.holes);
-  const sorteados = holes.filter(([, h]) => h.prize).map(([n, h]) => ({ n: Number(n), prize: h.prize })).sort((a, b) => a.n - b.n);
+  const sorteados = holes.filter(([, h]) => h.prize).map(([n, h]) => ({ n: Number(n), prize: h.prize, at: h.at })).sort((a, b) => a.n - b.n);
   const disp = Object.entries(g.prizes).filter(([n, p]) => !g.holes[n] && !p.off).map(([, p]) => p);
   const win = view !== null ? g.holes[view]?.prize : null;
   const cur = disp.length ? disp[idx % disp.length] : null;
@@ -1103,6 +1104,7 @@ function App() {
         <p className="mb-3 font-mono text-slate-300">Número ${view}</p>
         <${PrizeImage} key=${win.img} src=${win.img} className="mx-auto h-48 w-48 rounded-2xl text-6xl" />
         <p className="mt-3 text-xl font-bold">${win.name}</p>
+        <p className="mt-1 text-sm text-slate-300">Sorteado em ${dataHora(g.holes[view] && g.holes[view].at)}</p>
         ${novo && html`<p className="mt-3 text-xl font-extrabold text-amber-300">Chame o atendente para receber seu prêmio.</p>`}
         <button type="button" onClick=${closeView} className="mt-5 w-full rounded-xl bg-emerald-500 py-3 font-bold text-slate-900 hover:bg-emerald-400">Continuar</button>
       </div>
@@ -1122,9 +1124,9 @@ function App() {
       <h3 className="mb-2 text-sm font-bold text-emerald-300">Já sorteados (${sorteados.length})</h3>
       ${sorteados.length === 0 && html`<p className="text-sm text-slate-400">Nenhum prêmio sorteado ainda.</p>`}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        ${sorteados.map(({ n, prize }) => html`<button type="button" key=${n} onClick=${() => setDetail({ ...prize, n })} className="flex items-center gap-2 rounded-xl border border-emerald-700 bg-emerald-950/40 p-2 text-left hover:border-emerald-400">
+        ${sorteados.map(({ n, prize, at }) => html`<button type="button" key=${n} onClick=${() => setDetail({ ...prize, n, at })} className="flex items-center gap-2 rounded-xl border border-emerald-700 bg-emerald-950/40 p-2 text-left hover:border-emerald-400">
           <${PrizeImage} key=${prize.img} src=${prize.img} className="h-12 w-12 rounded-lg" />
-          <span className="text-sm font-semibold leading-tight">${prize.name}<span className="block font-mono text-xs text-emerald-300">Nº ${n}</span></span></button>`)}
+          <span className="text-sm font-semibold leading-tight">${prize.name}<span className="block font-mono text-xs text-emerald-300">Nº ${n}</span><span className="block text-[10px] text-slate-400">${dataHora(at)}</span></span></button>`)}
       </div>
     <//>`}
 
@@ -1204,6 +1206,7 @@ function App() {
         <p className=${"mb-2 text-sm font-bold " + (detail.n ? "text-emerald-300" : "text-blue-300")}>${detail.n ? "Já sorteado · Número " + detail.n : "Ainda disponível"}</p>
         <${PrizeImage} key=${detail.img} src=${detail.img} className="mx-auto h-48 w-48 rounded-2xl text-6xl" />
         <p className="mt-3 text-xl font-bold">${detail.name}</p>
+        ${detail.n && html`<p className="mt-1 text-sm text-slate-300">Sorteado em ${dataHora(detail.at)}</p>`}
         <button type="button" onClick=${closeDetail} className="mt-5 w-full rounded-xl bg-slate-600 py-3 font-bold hover:bg-slate-500">Fechar</button>
       </div>
     <//>`}
