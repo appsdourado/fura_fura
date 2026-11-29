@@ -43,7 +43,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-22 (modo sem atendente)";
+const VERSAO = "2026-11-22 (prêmio sem rolagem)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -269,11 +269,11 @@ function pixPayload(chave, valor, nome, cidade, desc) {
   p += tlv("58", "BR") + tlv("59", (semAcento(nome) || "LOJA").slice(0, 25)) + tlv("60", (semAcento(cidade) || "BRASIL").slice(0, 15)) + tlv("62", tlv("05", d.replace(/[^A-Za-z0-9]/g, "").slice(0, 25) || "***")) + "6304";
   return p + crc16(p);
 }
-function PixQr({ payload, fallback, nivel }) {
+function PixQr({ payload, fallback, nivel, tam }) {
   let url = "";
   try { const q = qrcode(0, nivel || "M"); q.addData(payload); q.make(); url = q.createDataURL(8, 4); } catch (e) {}
   if (!url) return fallback ? html`<${QrImg} key=${fallback} src=${fallback} />` : html`<p className="my-3 text-sm font-semibold text-red-300">Não foi possível gerar o QR Code.</p>`;
-  return html`<img src=${url} alt="QR Code PIX" className="mx-auto my-3 h-[34vh] min-h-[12rem] w-[34vh] min-w-[12rem] rounded-xl bg-white p-1" style=${{ imageRendering: "pixelated" }} />`;
+  return html`<img src=${url} alt="QR Code PIX" className="mx-auto my-3 h-[34vh] min-h-[12rem] w-[34vh] min-w-[12rem] rounded-xl bg-white p-1" style=${{ imageRendering: "pixelated", ...(tam ? { width: tam, height: tam } : {}) }} />`;
 }
 
 function QrImg({ src }) {
@@ -966,7 +966,7 @@ function App() {
   const falhaBloco = g.semAtendente
     ? html`<div className="mt-3">
         <p className="text-base font-extrabold text-red-300">Houve uma falha na cobrança automática. Aponte a câmera do celular para o QR Code e avise o administrador pelo WhatsApp.</p>
-        <${PixQr} key=${msgPag} payload=${zapLink(zapNum, msgPag)} nivel="L" />
+        <${PixQr} key=${msgPag} payload=${zapLink(zapNum, msgPag)} nivel="L" tam="min(32vh, 70vw)" />
       </div>`
     : html`<div className="mt-3">
         <p className="text-lg font-extrabold text-red-300">Houve uma falha na cobrança automática. Chame o atendente para realizar sua cobrança manualmente.</p>
@@ -1132,23 +1132,35 @@ function App() {
       <button type="button" tabIndex="-1" data-nodpad="1" aria-label="Voltar ao topo" title="Voltar ao topo" onClick=${(e) => { if (e.detail === 0) return; e.currentTarget.blur(); window.scrollTo(0, 0); }} className="ml-2 mt-3 rounded-md border border-slate-700 px-3 py-1 text-xs text-slate-500 hover:bg-slate-800 hover:text-slate-200">⬆ Topo</button>
     </footer>
 
-    ${view !== null && win && html`<${Modal} title="Número premiado!" onClose=${closeView}>
-      <div className="text-center">
-        <div className="text-4xl">🎉</div>
-        <h2 className="mt-1 text-3xl font-extrabold text-emerald-400">${novo ? "VOCÊ GANHOU!" : "Número premiado!"}</h2>
-        <p className="mb-3 font-mono text-slate-300">Número ${view}</p>
-        <${PrizeImage} key=${win.img} src=${win.img} className="mx-auto h-48 w-48 rounded-2xl text-6xl" />
-        <p className="mt-3 text-xl font-bold">${win.name}</p>
-        <p className="mt-1 text-sm text-slate-300">Sorteado em ${dataHora(g.holes[view] && g.holes[view].at)}</p>
-        ${novo && (g.semAtendente && linkGanho
-          ? html`<div className="mt-3">
-              <p className="text-base font-extrabold text-amber-300">Aponte a câmera do celular para o QR Code e envie a mensagem para receber seu prêmio.</p>
-              <${PixQr} key=${holeWin.code} payload=${linkGanho} nivel="L" />
-              <p className="text-sm text-slate-300">Seu código: <b className="text-lg tracking-widest text-emerald-300">${holeWin.code}</b></p>
-            </div>`
-          : html`<p className="mt-3 text-xl font-extrabold text-amber-300">Chame o atendente para receber seu prêmio.</p>`)}
-        <button type="button" onClick=${closeView} className="mt-5 w-full rounded-xl bg-emerald-500 py-3 font-bold text-slate-900 hover:bg-emerald-400">Continuar</button>
-      </div>
+    ${view !== null && win && html`<${Modal} title="Número premiado!" onClose=${closeView} wide=${!!(novo && g.semAtendente && linkGanho)}>
+      ${novo && g.semAtendente && linkGanho
+        ? html`<div>
+            <div className="grid items-center gap-4 sm:grid-cols-2">
+              <div className="text-center">
+                <h2 className="text-2xl font-extrabold text-emerald-400">🎉 VOCÊ GANHOU!</h2>
+                <p className="mb-2 font-mono text-sm text-slate-300">Número ${view}</p>
+                <${PrizeImage} key=${win.img} src=${win.img} style=${{ width: "min(26vh, 40vw)", height: "min(26vh, 40vw)" }} className="mx-auto rounded-2xl text-5xl" />
+                <p className="mt-2 text-lg font-bold">${win.name}</p>
+                <p className="text-xs text-slate-300">Sorteado em ${dataHora(holeWin && holeWin.at)}</p>
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-extrabold text-amber-300">Aponte a câmera do celular para o QR Code e envie a mensagem para receber seu prêmio.</p>
+                <${PixQr} key=${holeWin.code} payload=${linkGanho} nivel="L" tam="min(40vh, 60vw)" />
+                <p className="text-sm text-slate-300">Seu código: <b className="text-lg tracking-widest text-emerald-300">${holeWin.code}</b></p>
+              </div>
+            </div>
+            <button type="button" onClick=${closeView} className="mt-3 w-full rounded-xl bg-emerald-500 py-2 font-bold text-slate-900 hover:bg-emerald-400">Continuar</button>
+          </div>`
+        : html`<div className="text-center">
+            <div className="text-4xl">🎉</div>
+            <h2 className="mt-1 text-3xl font-extrabold text-emerald-400">${novo ? "VOCÊ GANHOU!" : "Número premiado!"}</h2>
+            <p className="mb-3 font-mono text-slate-300">Número ${view}</p>
+            <${PrizeImage} key=${win.img} src=${win.img} className="mx-auto h-48 w-48 rounded-2xl text-6xl" />
+            <p className="mt-3 text-xl font-bold">${win.name}</p>
+            <p className="mt-1 text-sm text-slate-300">Sorteado em ${dataHora(g.holes[view] && g.holes[view].at)}</p>
+            ${novo && html`<p className="mt-3 text-xl font-extrabold text-amber-300">Chame o atendente para receber seu prêmio.</p>`}
+            <button type="button" onClick=${closeView} className="mt-5 w-full rounded-xl bg-emerald-500 py-3 font-bold text-slate-900 hover:bg-emerald-400">Continuar</button>
+          </div>`}
     <//>`}
 
     ${list && html`<${Modal} title="Prêmios" onClose=${closeList} wide=${true} lock=${true}>
