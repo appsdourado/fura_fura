@@ -20,7 +20,8 @@
 <style>
   :root { color-scheme: dark; box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
   html { scroll-padding-top: env(safe-area-inset-top, 0px); }
-  *, *::before, *::after, input, button, select, textarea, ::placeholder { text-transform: uppercase !important; }
+  *, *::before, *::after, button { text-transform: uppercase !important; }
+  input, textarea, select, ::placeholder { text-transform: none !important; } /* campos de digitação mostram como foi digitado */
   button:focus, input:focus, textarea:focus, [tabindex]:focus { outline: 4px solid #fbbf24 !important; outline-offset: 2px; }
   .aspect-square:focus { transform: scale(1.3); position: relative; z-index: 5; }
   @keyframes ffIn { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
@@ -43,7 +44,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-24 (números ocultos no painel)";
+const VERSAO = "2026-11-24 (campos mostram como digitado)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -53,11 +54,11 @@ const CONFIG = {
   pixKey: "ml.ronan@gmail.com",   // chave PIX (usada só no QR Code manual de reserva)
   pixCity: "Sao Mateus ES",  // cidade do recebedor, sem acento, até 15 letras. Ex: "Vitoria"
   banner: "bannerhoriz.jpg",   // imagem do banner: nome do arquivo na pasta premios. Ex: "banner.jpg"
-  bannerSeg: 8, // segundos que o banner fica na tela
-  premioSeg: 4, // segundos que cada prêmio fica na rotação (janela de prêmios e proteção de tela)
-  protecaoSeg: 60, // segundos sem jogar para a proteção de tela entrar (60 = 1 minuto)
+  bannerSeg: 10, // segundos que o banner fica na tela
+  premioSeg: 5, // segundos que cada prêmio fica na rotação (janela de prêmios e proteção de tela)
+  protecaoSeg: 30, // segundos sem jogar para a proteção de tela entrar (60 = 1 minuto)
   patrocinadores: ["", "", "", ""], // banners dos 4 patrocinadores: nomes dos arquivos na pasta premios. Ex: ["loja1.jpg", "", "", ""]
-  patrocinioSeg: 8, // segundos que cada banner de patrocinador fica na tela
+  patrocinioSeg: 10, // segundos que cada banner de patrocinador fica na tela
   patrocinioMin: 15, // a cada quantos minutos, com o jogo parado, a proteção de tela dos patrocinadores entra
   infoSeg: 20, // segundos da tela de hora, clima e câmbio, que entra antes dos patrocinadores
   infoLocal: "Sao Mateus ES", // local da previsão do tempo quando o aparelho não informa a localização. Ex: "Vitoria ES" ou "-18.72,-39.86"
