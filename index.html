@@ -44,7 +44,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-25 (teclado com símbolos e acentos)";
+const VERSAO = "2026-11-26 (vídeos de propaganda)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -54,12 +54,14 @@ const CONFIG = {
   pixKey: "ml.ronan@gmail.com",   // chave PIX (usada só no QR Code manual de reserva)
   pixCity: "Sao Mateus ES",  // cidade do recebedor, sem acento, até 15 letras. Ex: "Vitoria"
   banner: "bannerhoriz.jpg",   // imagem do banner: nome do arquivo na pasta premios. Ex: "banner.jpg"
-  bannerSeg: 10, // segundos que o banner fica na tela
-  premioSeg: 5, // segundos que cada prêmio fica na rotação (janela de prêmios e proteção de tela)
-  protecaoSeg: 30, // segundos sem jogar para a proteção de tela entrar (60 = 1 minuto)
+  bannerSeg: 8, // segundos que o banner fica na tela
+  premioSeg: 4, // segundos que cada prêmio fica na rotação (janela de prêmios e proteção de tela)
+  protecaoSeg: 60, // segundos sem jogar para a proteção de tela entrar (60 = 1 minuto)
   patrocinadores: ["", "", "", ""], // banners dos 4 patrocinadores: nomes dos arquivos na pasta premios. Ex: ["loja1.jpg", "", "", ""]
-  patrocinioSeg: 10, // segundos que cada banner de patrocinador fica na tela
+  patrocinioSeg: 8, // segundos que cada banner de patrocinador fica na tela
   patrocinioMin: 15, // a cada quantos minutos, com o jogo parado, a proteção de tela dos patrocinadores entra
+  videos: ["", "", "", ""], // links do YouTube dos 4 vídeos de propaganda. Ex: ["https://youtu.be/XXXXXXXXXXX", "", "", ""]
+  videoMin: 15, // a cada quantos minutos, com o jogo parado, toca um vídeo de propaganda
   infoSeg: 20, // segundos da tela de hora, clima e câmbio, que entra antes dos patrocinadores
   infoLocal: "Sao Mateus ES", // local da previsão do tempo quando o aparelho não informa a localização. Ex: "Vitoria ES" ou "-18.72,-39.86"
   senhaAtendente: "11411", // senha padrão do atendente para confirmar recebimentos manuais (só números)
@@ -71,13 +73,15 @@ const SERIAL = "FF-0001", KEY = `fura-fura:${SERIAL}:v1`, TOTAL = 1000, DEF_PASS
 const resolveImg = (v) => { v = (v || "").trim(); if (!v || /^(https?:|data:|\/|premios\/)/i.test(v)) return v; return "premios/" + v; };
 const NUMS = [37, 112, 205, 288, 351, 429, 516, 603, 744, 891];
 const seed = () => { const p = {}; NUMS.forEach((n, i) => { const k = String(i + 1).padStart(2, "0"); p[n] = { name: "Prêmio " + k, img: "premios/premio-" + k + ".png" }; }); return p; };
-const init = () => ({ store: "Minha Loja", price: 5, passHash: "", prizes: seed(), holes: {}, current: 0, seeded: true, pixKey: CONFIG.pixKey, pixQr: "", paid: 0, pend: 0, pendSince: 0, pixCity: CONFIG.pixCity, pixDesc: "", banner: CONFIG.banner, bannerSec: CONFIG.bannerSeg, bannerOn: true, sponsors: [0, 1, 2, 3].map((i) => ({ img: CONFIG.patrocinadores[i] || "", on: true })), sponsorSec: CONFIG.patrocinioSeg, manual: 0, sponsorBtn: true, confirmBtn: true, manuals: [], infoOn: true, infoSec: CONFIG.infoSeg, infoLocal: CONFIG.infoLocal, infoGeo: true, attPass: CONFIG.senhaAtendente, teclado: false, whats: CONFIG.whatsapp, semAtendente: CONFIG.semAtendente, apiUrl: CONFIG.apiUrl.replace(/\/+$/, ""), charges: [], usadas: [] });
+const init = () => ({ store: "Minha Loja", price: 5, passHash: "", prizes: seed(), holes: {}, current: 0, seeded: true, pixKey: CONFIG.pixKey, pixQr: "", paid: 0, pend: 0, pendSince: 0, pixCity: CONFIG.pixCity, pixDesc: "", banner: CONFIG.banner, bannerSec: CONFIG.bannerSeg, bannerOn: true, sponsors: [0, 1, 2, 3].map((i) => ({ img: CONFIG.patrocinadores[i] || "", on: true })), sponsorSec: CONFIG.patrocinioSeg, manual: 0, sponsorBtn: true, confirmBtn: true, manuals: [], infoOn: true, infoSec: CONFIG.infoSeg, infoLocal: CONFIG.infoLocal, infoGeo: true, attPass: CONFIG.senhaAtendente, teclado: false, whats: CONFIG.whatsapp, semAtendente: CONFIG.semAtendente, videoOn: true, videoBtn: true, videos: [0, 1, 2, 3].map((i) => ({ url: CONFIG.videos[i] || "", on: true })), apiUrl: CONFIG.apiUrl.replace(/\/+$/, ""), charges: [], usadas: [] });
 const parse = (r) => { try { if (r) { const d = JSON.parse(r); const s = { ...init(), ...d };
       for (const k of ["apiUrl", "pixKey", "pixCity", "banner"]) if (!s[k]) s[k] = CONFIG[k]; // aparelho sem valor salvo usa o padrão
       if (!s.bannerSec) s.bannerSec = CONFIG.bannerSeg;
       const sp0 = Array.isArray(s.sponsors) ? s.sponsors : [];
       s.sponsors = [0, 1, 2, 3].map((i) => { const x = sp0[i] || {}; return { img: x.img || CONFIG.patrocinadores[i] || "", on: x.on !== false }; });
       if (!s.sponsorSec) s.sponsorSec = CONFIG.patrocinioSeg;
+      const vd0 = Array.isArray(s.videos) ? s.videos : [];
+      s.videos = [0, 1, 2, 3].map((i) => { const x = vd0[i] || {}; return { url: x.url || CONFIG.videos[i] || "", on: x.on !== false }; });
       if (!s.infoSec) s.infoSec = CONFIG.infoSeg;
       if (!s.infoLocal) s.infoLocal = CONFIG.infoLocal;
       if (!s.attPass) s.attPass = CONFIG.senhaAtendente;
@@ -157,10 +161,11 @@ const actions = {
   zeroCredits() { update((s) => ({ ...s, paid: 0, pend: 0, pendSince: 0 })); },
   saveBanner(on, img, sec) { update((s) => ({ ...s, bannerOn: !!on, banner: resolveImg(img), bannerSec: Math.min(120, Math.max(1, parseInt(sec, 10) || 8)) })); },
   saveSponsors(list, sec) { update((s) => ({ ...s, sponsors: list.slice(0, 4).map((x) => ({ img: resolveImg(x.img), on: !!x.on })), sponsorSec: Math.min(120, Math.max(1, parseInt(sec, 10) || 8)) })); },
-  setFlag(k, v) { if (["sponsorBtn", "confirmBtn", "teclado", "semAtendente"].includes(k)) update((s) => ({ ...s, [k]: !!v })); },
+  setFlag(k, v) { if (["sponsorBtn", "confirmBtn", "teclado", "semAtendente", "videoOn", "videoBtn"].includes(k)) update((s) => ({ ...s, [k]: !!v })); },
   saveInfo(on, sec, local, geo) { update((s) => ({ ...s, infoOn: !!on, infoSec: Math.min(120, Math.max(5, parseInt(sec, 10) || 20)), infoLocal: (local || "").trim(), infoGeo: !!geo })); },
   saveAttPass(p) { update((s) => ({ ...s, attPass: String(p).replace(/\D/g, "").slice(0, 12) || CONFIG.senhaAtendente })); },
   saveWhats(n) { update((s) => ({ ...s, whats: limparZap(n) })); },
+  saveVideos(list) { update((s) => ({ ...s, videos: list.slice(0, 4).map((x) => ({ url: (x.url || "").trim(), on: !!x.on })) })); },
   saveApi(url) { update((s) => ({ ...s, apiUrl: (url || "").trim().replace(/\/+$/, "") })); },
   addCharge(c) { update((s) => ({ ...s, charges: [...(s.charges || []), c].slice(-5) })); },
   dropCharge(id) { update((s) => ({ ...s, charges: (s.charges || []).filter((x) => x.id !== id) })); },
@@ -431,6 +436,61 @@ function TecladoTela({ el, onFechar }) {
   </div>`;
 }
 
+/* ===== vídeos de propaganda (YouTube) ===== */
+const ytId = (t) => {
+  t = String(t || "").trim();
+  if (/^[\w-]{11}$/.test(t)) return t;
+  const m = t.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([\w-]{11})/);
+  return m ? m[1] : "";
+};
+let ytPromessa = null;
+function carregarYT() {
+  if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+  if (!ytPromessa) ytPromessa = new Promise((ok, no) => {
+    const antes = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (antes) antes(); ok(window.YT); };
+    const sc = document.createElement("script");
+    sc.src = "https://www.youtube.com/iframe_api";
+    sc.onerror = () => { ytPromessa = null; no(new Error("sem acesso ao YouTube")); };
+    document.head.appendChild(sc);
+    setTimeout(() => { ytPromessa = null; no(new Error("tempo esgotado")); }, 15000);
+  });
+  return ytPromessa;
+}
+function VideoTela({ id, botao, onFim }) {
+  const caixa = useRef(null);
+  const player = useRef(null);
+  const [mudo, setMudo] = useState(false);
+  useEffect(() => {
+    let vivo = true, t1, t2;
+    carregarYT().then((YT) => {
+      if (!vivo || !caixa.current) return;
+      const alvo = document.createElement("div"); // o YouTube troca este elemento por um iframe; o React não mexe nele
+      caixa.current.appendChild(alvo);
+      player.current = new YT.Player(alvo, {
+        videoId: id, width: "100%", height: "100%",
+        playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, playsinline: 1, fs: 0, iv_load_policy: 3, disablekb: 1 },
+        events: {
+          onReady: (e) => {
+            e.target.playVideo();
+            // se o navegador bloquear o som automático, toca sem som e oferece o botão "Ativar som"
+            t1 = setTimeout(() => { try { const st = e.target.getPlayerState(); if (st === -1 || st === 5) { e.target.mute(); setMudo(true); e.target.playVideo(); } } catch (x) {} }, 2500);
+          },
+          onStateChange: (e) => { if (e.data === 0) onFim(); },
+          onError: () => onFim(),
+        },
+      });
+    }).catch(() => onFim());
+    t2 = setTimeout(onFim, 10 * 60000); // segurança: nenhum vídeo prende o jogo por mais de 10 minutos
+    return () => { vivo = false; clearTimeout(t1); clearTimeout(t2); try { player.current && player.current.destroy(); } catch (x) {} };
+  }, []);
+  return html`<div role="dialog" aria-modal="true" aria-label="Vídeo" className="fixed inset-0 z-[85] bg-black">
+    <div ref=${caixa} className="absolute inset-0"></div>
+    ${mudo && html`<button type="button" onClick=${() => { try { player.current.unMute(); player.current.setVolume(100); } catch (x) {} setMudo(false); }} className="absolute bottom-3 left-3 z-10 rounded-xl bg-amber-400 px-5 py-2 text-lg font-extrabold text-slate-900">🔊 Ativar som</button>`}
+    ${botao && html`<button type="button" autoFocus=${true} onClick=${onFim} className="absolute bottom-3 right-3 z-10 rounded-xl bg-emerald-500/90 px-8 py-2 text-xl font-extrabold text-slate-900 hover:bg-emerald-400">JOGAR</button>`}
+  </div>`;
+}
+
 function Miniatura({ nome, onPick }) {
   const [ruim, setRuim] = useState(false);
   return html`<button type="button" onClick=${() => onPick("premios/" + nome)} className=${"flex flex-col items-center gap-1 rounded-xl border bg-slate-900 p-2 hover:border-blue-500 " + (ruim ? "border-red-500" : "border-slate-700")}>
@@ -517,6 +577,9 @@ function AdminPanel({ onClose }) {
   const [apm, setApm] = useState(null);
   const [zp, setZp] = useState(g.whats || "");
   const [zpm, setZpm] = useState(null);
+  const [vd, setVd] = useState(() => (g.videos || [0, 1, 2, 3].map(() => ({ url: "", on: true }))).map((x) => ({ ...x })));
+  const [vdm, setVdm] = useState(null);
+  const setVdI = (i, patch) => setVd((a) => a.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const [verNum, setVerNum] = useState({}); // números de prêmio mostrados na tabela (voltam a ficar ocultos sozinhos)
   useEffect(() => { if (!Object.keys(verNum).length) return; const t = setTimeout(() => setVerNum({}), 15000); return () => clearTimeout(t); }, [verNum]);
   const [verAp, setVerAp] = useState(false); // mostrar a senha atual do atendente (volta a ocultar sozinho)
@@ -659,6 +722,25 @@ function AdminPanel({ onClose }) {
         <button type="button" onClick=${() => { actions.saveSponsors(sp, sps); setSpm({ ok: true, t: "Patrocinadores salvos." }); }} className=${btn + "bg-blue-600 hover:bg-blue-500"}>Salvar patrocinadores</button>
       </div>
       <${Note} m=${spm} />
+    </section>
+
+    <section className="mb-5">
+      <${H}>Vídeos de propaganda (YouTube)<//>
+      <p className="mb-2 text-xs text-slate-400">A cada ${CONFIG.videoMin} minutos, com o jogo parado, toca um vídeo ativo em tela cheia, um de cada vez, e depois o jogo volta. O vídeo precisa permitir ser exibido em outros sites. Precisa de internet.</p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <button type="button" onClick=${() => actions.setFlag("videoOn", g.videoOn === false)} className=${btn + (g.videoOn === false ? "bg-red-700 hover:bg-red-600" : "bg-emerald-600 hover:bg-emerald-500")}>Vídeos: ${g.videoOn === false ? "DESLIGADOS" : "LIGADOS"}</button>
+        <button type="button" onClick=${() => actions.setFlag("videoBtn", g.videoBtn === false)} className=${btn + (g.videoBtn === false ? "bg-red-700 hover:bg-red-600" : "bg-emerald-600 hover:bg-emerald-500")}>Botão JOGAR nos vídeos: ${g.videoBtn === false ? "DESABILITADO" : "HABILITADO"}</button>
+      </div>
+      ${vd.map((x, i) => html`<div key=${i} className="mb-3 rounded-lg border border-slate-700 bg-slate-900 p-2">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-sm font-bold">Vídeo ${i + 1}</span>
+          <button type="button" onClick=${() => setVdI(i, { on: !x.on })} className=${btn + (x.on ? "bg-emerald-600 hover:bg-emerald-500" : "bg-red-700 hover:bg-red-600")}>${x.on ? "ATIVO" : "DESATIVADO"}</button>
+        </div>
+        <input className=${inp} placeholder="Link do YouTube (ex: https://youtu.be/...)" value=${x.url} onChange=${(e) => setVdI(i, { url: e.target.value })} />
+        <p className="mt-1 text-xs text-slate-400">${x.url.trim() ? (ytId(x.url) ? "✔ Vídeo reconhecido (código " + ytId(x.url) + ")" : "⚠️ Link não reconhecido") : "Vazio"}</p>
+      </div>`)}
+      <button type="button" onClick=${() => { actions.saveVideos(vd); setVdm({ ok: true, t: "Vídeos salvos." }); }} className=${btn + "bg-blue-600 hover:bg-blue-500"}>Salvar vídeos</button>
+      <${Note} m=${vdm} />
     </section>
 
     <section className="mb-5">
@@ -848,6 +930,8 @@ function App() {
   const [view, setView] = useState(null);
   const [novo, setNovo] = useState(false);
   const [vk, setVk] = useState(null); // campo que está sendo digitado no teclado da tela
+  const [vid, setVid] = useState(null); // vídeo de propaganda em exibição
+  const vidAtual = useRef(-1);
   // teclado na tela (aparelhos em que o teclado do Android não abre): campos viram "somente leitura" e OK/clique abre o teclado do jogo
   useEffect(() => {
     if (!g.teclado) return;
@@ -948,7 +1032,7 @@ function App() {
   }, [senhaIn]);
   // botão direito do mouse desligado; atalhos: W abre o painel do administrador, 5 aciona o botão do atendente (cobrança manual) na janela de pagamento
   const atalhos = useRef({});
-  atalhos.current = { admin, vk, senhaFor, sv, pay, sem: !!g.semAtendente, pend: g.pend || 0, outro: !!(list || view !== null || detail) };
+  atalhos.current = { admin, vk, senhaFor, sv, pay, vid: !!vid, sem: !!g.semAtendente, pend: g.pend || 0, outro: !!(list || view !== null || detail) };
   useEffect(() => {
     const bloquear = (e) => e.preventDefault();
     const tecla = (e) => {
@@ -956,7 +1040,7 @@ function App() {
       const t = e.target, tag = t && t.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || (t && t.isContentEditable)) return;
       const a = atalhos.current;
-      if (a.vk || a.senhaFor || a.sv || a.outro) return;
+      if (a.vk || a.senhaFor || a.sv || a.outro || a.vid) return;
       const k = (e.key || "").toLowerCase();
       if (k === "w" && !a.admin && !a.pay) { e.preventDefault(); setAdmin(true); }
       else if (k === "5" && a.pay && !a.admin && !a.sem) { e.preventDefault(); setCobManual(true); }
@@ -997,7 +1081,7 @@ function App() {
   }, [pay, g.apiUrl, pendN, cobr ? cobr.id : "", erroCob]);
   const chIds = (g.charges || []).map((c) => c.id).join(",");
   // com uma janela aberta, pausa as animações da cartela (alivia TV box mais fraca)
-  const janela = !!(list || pay || admin || detail || view !== null);
+  const janela = !!(list || pay || admin || detail || view !== null || vid);
   useEffect(() => { document.body.classList.toggle("modal-open", janela || !!sv); }, [janela, sv]);
   const bannerOn = g.bannerOn !== false && !!g.banner;
   const jogoSlides = [];
@@ -1020,26 +1104,37 @@ function App() {
     }, ms);
     return () => clearTimeout(t);
   }, [sv, svIdx, slides.length, g.bannerSec, g.sponsorSec, g.infoSec, bannerOn]);
+  const videoAtivos = (g.videos || []).map((x, i) => (g.videoOn !== false && x.on !== false && ytId(x.url) ? i : -1)).filter((i) => i >= 0);
+  const vkey = videoAtivos.join(",");
+  const lastVid = useRef(Date.now()); // fim do último vídeo (ou abertura do jogo)
+  const ultimoVid = useRef(-1);
+  const videoDue = () => videoAtivos.length > 0 && Date.now() - lastVid.current >= CONFIG.videoMin * 60000;
+  const iniciarVideo = () => { const k = videoAtivos.findIndex((i) => i > ultimoVid.current); const idx = videoAtivos[k >= 0 ? k : 0]; vidAtual.current = idx; setSv(null); setVid({ idx }); };
+  const fimVideo = useCallback(() => { lastVid.current = Date.now(); ultimoVid.current = vidAtual.current; setVid(null); }, []);
   useEffect(() => {
     if (janela) return;
-    const intervalo = CONFIG.patrocinioMin * 60000;
+    const intervalo = CONFIG.patrocinioMin * 60000, intVideo = CONFIG.videoMin * 60000;
     let t;
     if (sv) {
-      // na proteção do jogo: chegando a hora, troca para os patrocinadores
-      if (sv.modo === "jogo" && patroSlides.length > 0) t = setTimeout(() => { setSvIdx(0); setSv({ modo: "patro" }); }, Math.max(0, lastSp.current + intervalo - Date.now()));
+      // na proteção do jogo: chegando a hora, entra o vídeo ou os patrocinadores
+      if (sv.modo === "jogo") {
+        const quando = Math.min(patroSlides.length > 0 ? lastSp.current + intervalo : Infinity, videoAtivos.length > 0 ? lastVid.current + intVideo : Infinity);
+        if (quando < Infinity) t = setTimeout(() => { if (videoDue()) iniciarVideo(); else { setSvIdx(0); setSv({ modo: "patro" }); } }, Math.max(0, quando - Date.now()));
+      }
       return () => clearTimeout(t);
     }
-    // na cartela: depois do tempo sem jogar entra a proteção (patrocinadores se já deu a hora; senão, a do jogo)
+    // na cartela: depois do tempo sem jogar entra o vídeo (se já deu a hora), os patrocinadores (se já deu a hora) ou a proteção do jogo
     t = setTimeout(() => {
       setSvIdx(0);
-      if (patroSlides.length > 0 && Date.now() - lastSp.current >= intervalo) setSv({ modo: "patro" });
+      if (videoDue()) iniciarVideo();
+      else if (patroSlides.length > 0 && Date.now() - lastSp.current >= intervalo) setSv({ modo: "patro" });
       else if (jogoSlides.length > 0) setSv({ modo: "jogo" });
     }, CONFIG.protecaoSeg * 1000);
     const bump = () => setIdleTick((x) => x + 1);
     const evs = ["pointerdown", "keydown", "touchstart", "wheel"];
     evs.forEach((ev) => window.addEventListener(ev, bump, { passive: true }));
     return () => { clearTimeout(t); evs.forEach((ev) => window.removeEventListener(ev, bump)); };
-  }, [sv, janela, idleTick, jogoSlides.length, patroSlides.length]);
+  }, [sv, janela, idleTick, jogoSlides.length, patroSlides.length, vkey]);
   useEffect(() => {
     if (!g.apiUrl || !chIds) return;
     let vivo = true;
@@ -1277,6 +1372,8 @@ function App() {
     ${admin && html`<${AdminPanel} onClose=${closeAdmin} />`}
 
     ${vk && html`<${TecladoTela} el=${vk} onFechar=${() => setVk(null)} />`}
+
+    ${vid && g.videos[vid.idx] && html`<${VideoTela} id=${ytId(g.videos[vid.idx].url)} botao=${g.videoBtn !== false} onFim=${fimVideo} />`}
 
     ${sv && cur2 && html`<div role="dialog" aria-modal="true" aria-label="Proteção de tela" className="fixed inset-0 z-[80] flex flex-col bg-slate-950">
       <div key=${svIdx + sv.modo} className="ff-in relative flex min-h-0 flex-1 flex-col items-center justify-center p-3 text-center">
