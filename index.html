@@ -44,7 +44,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-11-26 (vídeos de propaganda)";
+const VERSAO = "2026-12-26 (painel em abas e dashboard)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -73,7 +73,7 @@ const SERIAL = "FF-0001", KEY = `fura-fura:${SERIAL}:v1`, TOTAL = 1000, DEF_PASS
 const resolveImg = (v) => { v = (v || "").trim(); if (!v || /^(https?:|data:|\/|premios\/)/i.test(v)) return v; return "premios/" + v; };
 const NUMS = [37, 112, 205, 288, 351, 429, 516, 603, 744, 891];
 const seed = () => { const p = {}; NUMS.forEach((n, i) => { const k = String(i + 1).padStart(2, "0"); p[n] = { name: "Prêmio " + k, img: "premios/premio-" + k + ".png" }; }); return p; };
-const init = () => ({ store: "Minha Loja", price: 5, passHash: "", prizes: seed(), holes: {}, current: 0, seeded: true, pixKey: CONFIG.pixKey, pixQr: "", paid: 0, pend: 0, pendSince: 0, pixCity: CONFIG.pixCity, pixDesc: "", banner: CONFIG.banner, bannerSec: CONFIG.bannerSeg, bannerOn: true, sponsors: [0, 1, 2, 3].map((i) => ({ img: CONFIG.patrocinadores[i] || "", on: true })), sponsorSec: CONFIG.patrocinioSeg, manual: 0, sponsorBtn: true, confirmBtn: true, manuals: [], infoOn: true, infoSec: CONFIG.infoSeg, infoLocal: CONFIG.infoLocal, infoGeo: true, attPass: CONFIG.senhaAtendente, teclado: false, whats: CONFIG.whatsapp, semAtendente: CONFIG.semAtendente, videoOn: true, videoBtn: true, videos: [0, 1, 2, 3].map((i) => ({ url: CONFIG.videos[i] || "", on: true })), apiUrl: CONFIG.apiUrl.replace(/\/+$/, ""), charges: [], usadas: [] });
+const init = () => ({ store: "Minha Loja", price: 5, passHash: "", prizes: seed(), holes: {}, current: 0, seeded: true, pixKey: CONFIG.pixKey, pixQr: "", paid: 0, pend: 0, pendSince: 0, pixCity: CONFIG.pixCity, pixDesc: "", banner: CONFIG.banner, bannerSec: CONFIG.bannerSeg, bannerOn: true, sponsors: [0, 1, 2, 3].map((i) => ({ img: CONFIG.patrocinadores[i] || "", on: true })), sponsorSec: CONFIG.patrocinioSeg, manual: 0, sponsorBtn: true, confirmBtn: true, manuals: [], infoOn: true, infoSec: CONFIG.infoSeg, infoLocal: CONFIG.infoLocal, infoGeo: true, attPass: CONFIG.senhaAtendente, teclado: false, whats: CONFIG.whatsapp, semAtendente: CONFIG.semAtendente, videoOn: true, videoBtn: true, videos: [0, 1, 2, 3].map((i) => ({ url: CONFIG.videos[i] || "", on: true })), apiUrl: CONFIG.apiUrl.replace(/\/+$/, ""), charges: [], usadas: [], pays: [] });
 const parse = (r) => { try { if (r) { const d = JSON.parse(r); const s = { ...init(), ...d };
       for (const k of ["apiUrl", "pixKey", "pixCity", "banner"]) if (!s[k]) s[k] = CONFIG[k]; // aparelho sem valor salvo usa o padrão
       if (!s.bannerSec) s.bannerSec = CONFIG.bannerSeg;
@@ -152,7 +152,8 @@ const actions = {
     update((s) => {
       const n = s.pend || 0;
       const reg = n > 0 ? [...(s.manuals || []), { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), at: Date.now(), pdv: s.pixDesc || "", creditos: n, valor: Number((n * s.price).toFixed(2)), forma: forma || "dinheiro", ok: false }].slice(-500) : (s.manuals || []);
-      return { ...s, paid: (s.paid || 0) + n, manual: (s.manual || 0) + n, pend: 0, pendSince: 0, manuals: reg };
+      const pays = n > 0 ? [...(s.pays || []), { at: Date.now(), creditos: n, valor: Number((n * s.price).toFixed(2)), forma: forma || "dinheiro", pdv: s.pixDesc || "" }].slice(-3000) : (s.pays || []);
+      return { ...s, paid: (s.paid || 0) + n, manual: (s.manual || 0) + n, pend: 0, pendSince: 0, manuals: reg, pays };
     });
   },
   settleManual(id) { update((s) => ({ ...s, manuals: (s.manuals || []).map((m) => (m.id === id ? { ...m, ok: !m.ok } : m)) })); },
@@ -174,11 +175,11 @@ const actions = {
       const c = (s.charges || []).find((x) => x.id === id);
       if (!c || (s.usadas || []).includes(id)) return s;
       const pend = Math.max(0, (s.pend || 0) - c.creditos);
-      return { ...s, paid: (s.paid || 0) + c.creditos, pend, pendSince: pend ? s.pendSince : 0, charges: s.charges.filter((x) => x.id !== id), usadas: [...(s.usadas || []), id].slice(-50) };
+      return { ...s, paid: (s.paid || 0) + c.creditos, pend, pendSince: pend ? s.pendSince : 0, charges: s.charges.filter((x) => x.id !== id), usadas: [...(s.usadas || []), id].slice(-50), pays: [...(s.pays || []), { at: Date.now(), creditos: c.creditos, valor: Number((c.creditos * s.price).toFixed(2)), forma: "auto", pdv: s.pixDesc || "" }].slice(-3000) };
     });
   },
   saveConfig(store, price) { update((s) => ({ ...s, store: store.trim() || s.store, price })); },
-  reset(limpaLoja) { update((s) => ({ ...s, holes: {}, current: 0, paid: 0, pend: 0, pendSince: 0, manual: 0, manuals: limpaLoja ? (s.manuals || []).filter((m) => m.forma !== "pix_loja") : (s.manuals || []) })); },
+  reset(limpaLoja) { update((s) => ({ ...s, holes: {}, current: 0, paid: 0, pend: 0, pendSince: 0, manual: 0, pays: [], manuals: limpaLoja ? (s.manuals || []).filter((m) => m.forma !== "pix_loja") : (s.manuals || []) })); },
   async checkPass(p) { const s = snap(); return s.passHash ? (await sha256(p)) === s.passHash : p === DEF_PASS; },
   async changePass(cur, next, conf) {
     if (!(await actions.checkPass(cur))) return "Senha atual incorreta.";
@@ -541,6 +542,115 @@ function Galeria({ onPick, onClose }) {
   <//>`;
 }
 
+/* ===== Painel do administrador: Dashboard (tela inicial) ===== */
+const DIA = 86400000;
+const iniDia = (t) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
+const FORMAS_PAG = { auto: "PIX automático (Mercado Pago)", dinheiro: "Dinheiro", pix_atendente: "PIX do atendente", pix_loja: "PIX da loja (manual)" };
+const Tile = ({ t, v, s, cor }) => html`<div className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">${t}</div><div className=${"mt-1 break-words text-xl font-extrabold sm:text-2xl " + (cor || "text-white")}>${v}</div>${s && html`<div className="mt-0.5 text-[11px] text-slate-400">${s}</div>`}</div>`;
+const Barras = ({ dados, cor, fmt }) => {
+  const max = Math.max(1, ...dados.map((d) => d.v));
+  return html`<div className="flex h-28 items-end gap-[2px]">${dados.map((d, i) => html`<div key=${i} title=${d.l + ": " + (fmt ? fmt(d.v) : d.v)} className="flex h-full min-w-0 flex-1 flex-col justify-end"><div className=${"w-full rounded-t " + cor} style=${{ height: d.v ? Math.max(4, Math.round((d.v / max) * 100)) + "%" : "0%" }}></div></div>`)}</div>
+  <div className="flex gap-[2px] text-[9px] text-slate-400">${dados.map((d, i) => html`<div key=${i} className="min-w-0 flex-1 text-center">${d.e || ""}</div>`)}</div>`;
+};
+function Dashboard({ g, devido, nAReceber }) {
+  const agora = Date.now(), h0 = iniDia(agora);
+  const holes = Object.entries(g.holes).map(([n, h]) => ({ n: +n, at: h.at || 0, p: h.prize || null }));
+  const comData = holes.filter((x) => x.at);
+  const semData = holes.length - comData.length;
+  const pays = g.pays || [];
+  const furos = holes.length, premiados = holes.filter((x) => x.p).length;
+  const nums = Object.keys(g.prizes).map(Number);
+  const disp = nums.filter((n) => !g.holes[n] && !g.prizes[n].off).length;
+  const desat = nums.filter((n) => !g.holes[n] && g.prizes[n].off).length;
+  const soma = (a, f) => a.reduce((s, x) => s + f(x), 0);
+  const noPer = (a, de, ate) => a.filter((x) => x.at >= de && x.at < ate);
+  const fat = furos * g.price, recTot = soma(pays, (x) => x.valor), credTot = soma(pays, (x) => x.creditos);
+  const periodos = [["Hoje", h0, agora + 1], ["Ontem", h0 - DIA, h0], ["Últimos 7 dias", h0 - 6 * DIA, agora + 1], ["Últimos 30 dias", h0 - 29 * DIA, agora + 1]].map(([l, de, ate]) => {
+    const f = noPer(comData, de, ate), p = noPer(pays, de, ate);
+    return { l, furos: f.length, fat: f.length * g.price, premios: f.filter((x) => x.p).length, pag: p.length, rec: soma(p, (x) => x.valor) };
+  });
+  const formas = Object.keys(FORMAS_PAG).map((k) => { const a = pays.filter((x) => x.forma === k); return { k, n: a.length, cred: soma(a, (x) => x.creditos), val: soma(a, (x) => x.valor) }; });
+  const porHora = Array.from({ length: 24 }, (_, h) => ({ l: h + "h", e: h % 3 === 0 ? String(h) : "", v: comData.filter((x) => new Date(x.at).getHours() === h).length }));
+  const pico = porHora.reduce((m, x) => (x.v > m.v ? x : m), { v: 0, l: "—" });
+  const dias = Array.from({ length: 14 }, (_, i) => { const de = h0 - (13 - i) * DIA, d = new Date(de); return { l: d.toLocaleDateString("pt-BR"), e: String(d.getDate()), v: noPer(comData, de, de + DIA).length }; });
+  const porSem = Array.from({ length: 7 }, (_, d) => ({ l: ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"][d], e: ["D", "S", "T", "Q", "Q", "S", "S"][d], v: comData.filter((x) => new Date(x.at).getDay() === d).length }));
+  const ultPrem = holes.filter((x) => x.p).sort((a, b) => b.at - a.at).slice(0, 5);
+  const ultPag = [...pays].reverse().slice(0, 10);
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const ticket = pays.length ? recTot / pays.length : 0;
+  const resta = TOTAL - furos;
+  const Tabela = ({ cols, rows, vazio }) => html`<div className="overflow-auto rounded-lg border border-slate-700"><table className="w-full text-sm"><thead className="bg-slate-900 text-xs text-slate-400"><tr>${cols.map((c, i) => html`<th key=${i} className=${"p-2 " + (i ? "text-right" : "text-left")}>${c}</th>`)}</tr></thead><tbody>${rows.length === 0 && html`<tr><td colSpan=${cols.length} className="p-3 text-center text-slate-500">${vazio}</td></tr>`}${rows.map((r, i) => html`<tr key=${i} className="border-t border-slate-700">${r.map((c, j) => html`<td key=${j} className=${"p-2 " + (j ? "text-right" : "text-left")}>${c}</td>`)}</tr>`)}</tbody></table></div>`;
+  return html`<div>
+    <section className="mb-5 rounded-xl border border-amber-500/40 bg-slate-900 p-3">
+      <${H}>Faturamento<//>
+      <p className="text-sm text-slate-300">${furos} furos × ${brl(g.price)} =</p>
+      <p className="text-3xl font-extrabold text-amber-300">${brl(fat)}</p>
+      <p className="mt-1 text-xs text-slate-400">Ainda há ${resta} números para furar: potencial restante de ${brl(resta * g.price)} (total da cartela: ${brl(TOTAL * g.price)}).</p>
+    </section>
+
+    <section className="mb-5">
+      <${H}>Resumo do jogo<//>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <${Tile} t="Números furados" v=${furos + " / " + TOTAL} s=${pct(furos, TOTAL) + "% da cartela"} />
+        <${Tile} t="Números livres" v=${resta} s="ainda para furar" />
+        <${Tile} t="Prêmios sorteados" v=${premiados} s=${pct(premiados, furos) + "% dos furos deram prêmio"} cor="text-emerald-300" />
+        <${Tile} t="Prêmios disponíveis" v=${disp} s=${desat ? desat + " desativado(s)" : "nenhum desativado"} />
+        <${Tile} t="Furos sem prêmio" v=${furos - premiados} s="PERDEU" />
+        <${Tile} t="Créditos para jogar" v=${g.paid || 0} s="liberados e ainda não usados" />
+        <${Tile} t="Aguardando pagamento" v=${g.pend || 0} s=${brl((g.pend || 0) * g.price)} />
+        <${Tile} t="Furos nesta rodada" v=${g.current || 0} s="contador da tela" />
+      </div>
+      <div className="mt-3 h-3 overflow-hidden rounded-full bg-slate-700" title=${pct(furos, TOTAL) + "% furado"}><div className="h-full bg-blue-500" style=${{ width: pct(furos, TOTAL) + "%" }}></div></div>
+    </section>
+
+    <section className="mb-5">
+      <${H}>Faturamento detalhado por período<//>
+      <${Tabela} cols=${["Período", "Furos", "Faturado", "Prêmios", "Recebido"]} vazio="" rows=${periodos.map((p) => [p.l, p.furos, brl(p.fat), p.premios, brl(p.rec) + " (" + p.pag + ")"])} />
+      <p className="mt-1 text-[11px] text-slate-400">“Faturado” = furos do período × valor do furo. “Recebido” = pagamentos registrados (entre parênteses, a quantidade de pagamentos).${semData ? " " + semData + " furo(s) antigo(s) não têm data e só entram no total." : ""}</p>
+    </section>
+
+    <section className="mb-5">
+      <${H}>Recebimentos por forma de pagamento<//>
+      <${Tabela} cols=${["Forma", "Pagamentos", "Créditos", "Valor", "%"]} vazio="" rows=${formas.map((f) => [FORMAS_PAG[f.k], f.n, f.cred, brl(f.val), pct(f.val, recTot) + "%"]).concat([[html`<b>Total registrado</b>`, pays.length, credTot, html`<b className="text-amber-300">${brl(recTot)}</b>`, recTot ? "100%" : "0%"]])} />
+      <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <${Tile} t="Ticket médio" v=${brl(ticket)} s="por pagamento" />
+        <${Tile} t="A receber do atendente" v=${brl(devido)} s=${nAReceber + " cobrança(s)"} cor=${devido > 0 ? "text-red-300" : "text-emerald-300"} />
+        <${Tile} t="Já na sua conta" v=${brl(soma(formas.filter((f) => f.k === "auto" || f.k === "pix_loja"), (f) => f.val))} s="PIX automático + PIX da loja" cor="text-emerald-300" />
+        <${Tile} t="Liberados manualmente" v=${g.manual || 0} s=${brl((g.manual || 0) * g.price)} />
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">${pays.length ? "" : "Ainda não há pagamentos registrados. "}O registro detalhado de recebimentos começa nesta versão e é zerado ao Reiniciar Jogo; pagamentos anteriores só aparecem no faturamento por furos.</p>
+    </section>
+
+    <section className="mb-5">
+      <${H}>Furos por hora do dia<//>
+      <${Barras} dados=${porHora} cor="bg-blue-500" />
+      <p className="mt-1 text-xs text-slate-400">Horário de pico: <b className="text-white">${pico.v ? pico.l + " (" + pico.v + " furos)" : "sem dados"}</b></p>
+    </section>
+
+    <section className="mb-5">
+      <${H}>Furos por dia (últimos 14 dias)<//>
+      <${Barras} dados=${dias} cor="bg-amber-400" />
+    </section>
+
+    <section className="mb-5">
+      <${H}>Furos por dia da semana<//>
+      <${Barras} dados=${porSem} cor="bg-emerald-500" />
+    </section>
+
+    <section className="mb-5">
+      <${H}>Últimos prêmios sorteados<//>
+      <${Tabela} cols=${["Prêmio", "Nº", "Data/hora"]} vazio="Nenhum prêmio sorteado ainda." rows=${ultPrem.map((x) => [x.p.name, x.n, dataHora(x.at)])} />
+    </section>
+
+    <section className="mb-5">
+      <${H}>Últimos pagamentos<//>
+      <${Tabela} cols=${["Data/hora", "Forma", "Créditos", "Valor"]} vazio="Nenhum pagamento registrado ainda." rows=${ultPag.map((x) => [dataHora(x.at), FORMAS_PAG[x.forma] || x.forma, x.creditos, brl(x.valor)])} />
+    </section>
+
+    <button type="button" onClick=${() => actions.zeroCredits()} className=${btn + "bg-slate-700 hover:bg-slate-600"}>Zerar créditos (${(g.paid || 0) + (g.pend || 0)})</button>
+  </div>`;
+}
+
 function AdminPanel({ onClose }) {
   const g = useGame();
   const [auth, setAuth] = useState(false);
@@ -590,6 +700,9 @@ function AdminPanel({ onClose }) {
   const [pxm, setPxm] = useState(null);
   const [prm, setPrm] = useState(null);
   const [confirm, setConfirm] = useState(false);
+  const [aba, setAba] = useState("inicio");
+  const navRef = useRef(null);
+  useEffect(() => { const d = navRef.current && navRef.current.closest("[role=dialog]"); if (d) d.scrollTop = 0; }, [aba]);
   // ao pedir a confirmação do reinício, o cursor vai para "Cancelar"; ao sair dela, volta para "Reiniciar Jogo"
   const cancelRef = useRef(null), reiniRef = useRef(null), eraConfirm = useRef(false);
   useEffect(() => {
@@ -652,19 +765,18 @@ function AdminPanel({ onClose }) {
       <button type="button" onClick=${onClose} className=${btn + "bg-slate-700 hover:bg-slate-600"}>Sair</button>
     </div>
 
+    <div ref=${navRef} className="sticky top-0 z-10 -mx-5 mb-4 flex flex-wrap gap-1.5 border-b border-slate-700 bg-slate-800 px-5 pb-3 pt-1">
+      ${[["inicio", "📊 Início"], ["premios", "🎁 Prêmios"], ["cobrancas", "💰 Cobranças"], ["pix", "💳 PIX"], ["telas", "📺 Telas e anúncios"], ["config", "🛠 Configurações"], ["reiniciar", "🔄 Reiniciar"]].map(([k, l]) => html`<button key=${k} type="button" onClick=${() => setAba(k)} aria-pressed=${aba === k} className=${"rounded-lg px-3 py-2 text-sm font-bold " + (aba === k ? "bg-blue-600 text-white" : "bg-slate-700 text-slate-200 hover:bg-slate-600")}>${l}</button>`)}
+    </div>
+
     ${gal && html`<${Galeria} onPick=${(v) => { setPimg(v); setGal(false); }} onClose=${() => setGal(false)} />`}
     ${galQ && html`<${Galeria} onPick=${(v) => { setQr(v); setGalQ(false); }} onClose=${() => setGalQ(false)} />`}
     ${galB && html`<${Galeria} onPick=${(v) => { setBa(v); setGalB(false); }} onClose=${() => setGalB(false)} />`}
     ${galS >= 0 && html`<${Galeria} onPick=${(v) => { setSpI(galS, { img: v }); setGalS(-1); }} onClose=${() => setGalS(-1)} />`}
 
-    <section className="mb-5 rounded-xl border border-amber-500/40 bg-slate-900 p-3">
-      <${H}>Faturamento<//>
-      <p className="text-sm text-slate-300">${furos} furos × ${brl(g.price)} =</p>
-      <p className="text-3xl font-extrabold text-amber-300">${brl(furos * g.price)}</p>
-      <p className="mt-2 text-sm text-slate-300">Créditos liberados manualmente: <b className="text-amber-300">${g.manual || 0}</b> (${brl((g.manual || 0) * g.price)})</p>
-      <button type="button" onClick=${() => actions.zeroCredits()} className=${btn + "mt-2 bg-slate-700 hover:bg-slate-600"}>Zerar créditos (${(g.paid || 0) + (g.pend || 0)})</button>
-    </section>
+    ${aba === "inicio" && html`<${Dashboard} g=${g} devido=${devido} nAReceber=${aReceber.length} />`}
 
+    ${aba === "cobrancas" && html`<div>
     <section className="mb-5">
       <${H}>Cobranças manuais (a receber do atendente)<//>
       <p className="mb-2 text-xs text-slate-400">Cada cobrança confirmada à mão fica registrada aqui, com a forma de recebimento. “Dinheiro” e “PIX do atendente” ficam a receber do atendente; “PIX da loja” já caiu na sua chave.</p>
@@ -687,7 +799,9 @@ function AdminPanel({ onClose }) {
       </div>
       <button type="button" onClick=${() => actions.clearSettled()} className=${btn + "mt-2 bg-slate-700 hover:bg-slate-600"}>Limpar os acertados</button>
     </section>
+    </div>`}
 
+    ${aba === "telas" && html`<div>
     <section className="mb-5">
       <${H}>Banner e proteção de tela<//>
       <p className="mb-2 text-xs text-slate-400">O banner aparece ao abrir o jogo. Depois de ${CONFIG.protecaoSeg} segundos sem jogar, a proteção de tela mostra o banner e os prêmios em rotação, até tocar em JOGAR.</p>
@@ -755,7 +869,9 @@ function AdminPanel({ onClose }) {
       </div>
       <${Note} m=${im} />
     </section>
+    </div>`}
 
+    ${aba === "pix" && html`<div>
     <section className="mb-5">
       <${H}>PIX (pagamento)<//>
       <button type="button" onClick=${() => actions.setFlag("confirmBtn", g.confirmBtn === false)} className=${btn + "mb-2 " + (g.confirmBtn === false ? "bg-red-700 hover:bg-red-600" : "bg-emerald-600 hover:bg-emerald-500")}>Botões de confirmar cobrança manual: ${g.confirmBtn === false ? "DESABILITADO" : "HABILITADO"}</button>
@@ -772,7 +888,9 @@ function AdminPanel({ onClose }) {
       ${qr.trim() && html`<div className="mt-2 flex items-center gap-2 text-xs text-slate-400"><${PrizeImage} key=${qr} src=${resolveImg(qr)} className="h-24 w-24 rounded-lg" /> Prévia do QR Code</div>`}
       <${Note} m=${pxm} />
     </section>
+    </div>`}
 
+    ${aba === "config" && html`<div>
     <section className="mb-5">
       <${H}>Configurações<//>
       <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
@@ -823,7 +941,9 @@ function AdminPanel({ onClose }) {
       </div>
       <${Note} m=${pm} />
     </section>
+    </div>`}
 
+    ${aba === "premios" && html`<div>
     <section className="mb-5">
       <${H}>${edN === null ? "Cadastrar prêmio" : "Editar prêmio " + (verNum[edN] ? edN : "***")}<//>
       <div className="grid gap-2 sm:grid-cols-[110px_1fr_1fr]">
@@ -859,7 +979,9 @@ function AdminPanel({ onClose }) {
         </table>
       </div>
     </section>
+    </div>`}
 
+    ${aba === "reiniciar" && html`<div>
     <section className="border-t border-slate-700 pt-4">
       ${!confirm
         ? html`<button type="button" ref=${reiniRef} onClick=${() => setConfirm(true)} className=${btn + "bg-red-600 hover:bg-red-500"}>🔄 Reiniciar Jogo</button>`
@@ -872,6 +994,7 @@ function AdminPanel({ onClose }) {
             </div>
           </div>`}
     </section>
+    </div>`}
   <//>`;
 }
 
