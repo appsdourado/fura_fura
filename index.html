@@ -44,7 +44,7 @@ const { useState, useEffect, useRef, useCallback, memo, useSyncExternalStore } =
 const html = htm.bind(React.createElement);
 
 /* ===== STORE (equivale a lib/game-store.ts) ===== */
-const VERSAO = "2026-12-26 (painel em abas e dashboard)";
+const VERSAO = "2026-12-26 (senha única do admin)";
 
 /* ===== CONFIGURAÇÃO DO SEU NEGÓCIO =====
    Preencha uma vez aqui: vale para todos os pontos de venda, sem digitar em cada aparelho.
@@ -64,6 +64,7 @@ const CONFIG = {
   videoMin: 15, // a cada quantos minutos, com o jogo parado, toca um vídeo de propaganda
   infoSeg: 20, // segundos da tela de hora, clima e câmbio, que entra antes dos patrocinadores
   infoLocal: "Sao Mateus ES", // local da previsão do tempo quando o aparelho não informa a localização. Ex: "Vitoria ES" ou "-18.72,-39.86"
+  senhaAdminHash: "", // código da senha do administrador, igual em todos os aparelhos (gere no painel: Configurações > Alterar senha). Vazio = cada aparelho usa a própria senha (padrão admin123)
   senhaAtendente: "11411", // senha padrão do atendente para confirmar recebimentos manuais (só números)
   whatsapp: "5527999205156", // WhatsApp do administrador (com 55 + DDD), usado no modo sem atendente
   semAtendente: false, // true = local sem atendente: o ganhador recebe um QR Code que abre o WhatsApp do administrador
@@ -180,7 +181,7 @@ const actions = {
   },
   saveConfig(store, price) { update((s) => ({ ...s, store: store.trim() || s.store, price })); },
   reset(limpaLoja) { update((s) => ({ ...s, holes: {}, current: 0, paid: 0, pend: 0, pendSince: 0, manual: 0, pays: [], manuals: limpaLoja ? (s.manuals || []).filter((m) => m.forma !== "pix_loja") : (s.manuals || []) })); },
-  async checkPass(p) { const s = snap(); return s.passHash ? (await sha256(p)) === s.passHash : p === DEF_PASS; },
+  async checkPass(p) { const s = snap(); if (CONFIG.senhaAdminHash) return (await sha256(p)) === CONFIG.senhaAdminHash; return s.passHash ? (await sha256(p)) === s.passHash : p === DEF_PASS; },
   async changePass(cur, next, conf) {
     if (!(await actions.checkPass(cur))) return "Senha atual incorreta.";
     if (next.length < 4) return "A nova senha deve ter pelo menos 4 caracteres.";
@@ -701,6 +702,7 @@ function AdminPanel({ onClose }) {
   const [prm, setPrm] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [aba, setAba] = useState("inicio");
+  const [su, setSu] = useState(""), [suH, setSuH] = useState("");
   const navRef = useRef(null);
   useEffect(() => { const d = navRef.current && navRef.current.closest("[role=dialog]"); if (d) d.scrollTop = 0; }, [aba]);
   // ao pedir a confirmação do reinício, o cursor vai para "Cancelar"; ao sair dela, volta para "Reiniciar Jogo"
@@ -940,6 +942,16 @@ function AdminPanel({ onClose }) {
         <button type="button" onClick=${trocar} className=${btn + "bg-blue-600 hover:bg-blue-500"}>Alterar</button>
       </div>
       <${Note} m=${pm} />
+      <div className="mt-3 rounded-lg border border-slate-700 bg-slate-900 p-3">
+        <p className="mb-2 text-sm font-bold text-amber-300">Mesma senha em todos os aparelhos</p>
+        <p className="mb-2 text-xs text-slate-400">${CONFIG.senhaAdminHash ? "✅ Este aparelho já usa a senha única definida no arquivo index.html. Para trocá-la, gere um novo código abaixo e substitua no arquivo." : "Digite a senha desejada para gerar o código. Cole o código em senhaAdminHash no começo do index.html e envie ao GitHub: todos os aparelhos passam a usar essa senha."}</p>
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+          <input type="password" className=${inp} placeholder="Senha única (mín. 4 caracteres)" value=${su} onChange=${(e) => { setSu(e.target.value); setSuH(""); }} />
+          <button type="button" onClick=${async () => { if (su.length < 4) return setSuH("ERRO"); setSuH(await sha256(su)); }} className=${btn + "bg-blue-600 hover:bg-blue-500"}>Gerar código</button>
+        </div>
+        ${suH === "ERRO" && html`<p className="mt-2 text-sm font-semibold text-red-400">⚠️ Use pelo menos 4 caracteres.</p>`}
+        ${suH && suH !== "ERRO" && html`<p className="mt-2 break-all rounded bg-slate-800 p-2 font-mono text-xs text-emerald-300">senhaAdminHash: "${suH}",</p>`}
+      </div>
     </section>
     </div>`}
 
